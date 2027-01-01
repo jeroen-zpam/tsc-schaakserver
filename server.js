@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 // Geheime registratiecode voor nieuwe clubleden (pas dit eventueel aan)
-const CLUB_REGISTRATIE_CODE = "TWELLO-SCHAAKT";
+const CLUB_REGISTRATIE_CODE = process.env.CLUB_REGISTRATIE_CODE;
 
 // Verbinding met de permanente Turso cloud-database
 const db = createClient({
