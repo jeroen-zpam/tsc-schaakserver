@@ -74,10 +74,15 @@ function getPublicLobby() {
   const open = {};
 
   for (const [id, g] of Object.entries(games)) {
-    if (!g.started && !g.finished && !g.zwart) {
+    // Open bord: nog niet gestart en één kleur nog vrij
+    if (!g.started && !g.finished && (!g.wit || !g.zwart)) {
       open[id] = {
-        wit: g.wit,
-        tempoLabel: g.tempoLabel
+        // naam van wie wacht (kan wit of zwart zijn)
+        wachtend: g.wit || g.zwart,
+        // backwards compatible
+        wit: g.wit || g.zwart,
+        tempoLabel: g.tempoLabel,
+        openKleur: g.wit ? 'zwart' : 'wit'
       };
     }
   }
@@ -306,7 +311,7 @@ io.on('connection', (socket) => {
 
     // Een speler kan niet meerdere openstaande borden maken.
     const bestaand = Object.entries(games).find(([id, g]) =>
-      g.wit === socket.playerName &&
+      (g.wit === socket.playerName || g.zwart === socket.playerName) &&
       !g.started &&
       !g.finished
     );
@@ -327,12 +332,16 @@ io.on('connection', (socket) => {
       ? `${minutes}+${increment}`
       : 'Zonder klok';
 
-    games[roomId] = {
-      wit: socket.playerName,
-      zwart: null,
+    // Willekeurig wit of zwart voor de opener
+    const creatorIsWhite = Math.random() < 0.5;
+    const color = creatorIsWhite ? 'white' : 'black';
 
-      witSocket: socket.id,
-      zwartSocket: null,
+    games[roomId] = {
+      wit: creatorIsWhite ? socket.playerName : null,
+      zwart: creatorIsWhite ? null : socket.playerName,
+
+      witSocket: creatorIsWhite ? socket.id : null,
+      zwartSocket: creatorIsWhite ? null : socket.id,
 
       hasClock,
       tempoLabel,
@@ -351,7 +360,7 @@ io.on('connection', (socket) => {
 
     socket.emit('gameJoined', {
       roomId,
-      color: 'white',
+      color,
       gameInfo: games[roomId]
     });
 
@@ -376,25 +385,41 @@ socket.on('joinGame', (roomId) => {
       'Dit bord bestaat niet meer. Vernieuw de lobby.');
   }
 
-  if (g.finished || g.started || g.zwart) {
+  if (g.finished || g.started || (g.wit && g.zwart)) {
     return socket.emit('joinGameError',
       'Dit bord is niet meer beschikbaar.');
   }
 
-  if (g.wit.trim().toLowerCase() === socket.playerName.trim().toLowerCase()) {
+  const hostNaam = g.wit || g.zwart;
+
+  if (
+    hostNaam &&
+    hostNaam.trim().toLowerCase() ===
+      socket.playerName.trim().toLowerCase()
+  ) {
     return socket.emit('joinGameError',
       'Je kunt niet tegen jezelf spelen. Log in met een ander account om mee te spelen.');
   }
 
-  g.zwart = socket.playerName;
-  g.zwartSocket = socket.id;
+  // Vul de ontbrekende kleur in
+  let color;
+  if (!g.wit) {
+    g.wit = socket.playerName;
+    g.witSocket = socket.id;
+    color = 'white';
+  } else {
+    g.zwart = socket.playerName;
+    g.zwartSocket = socket.id;
+    color = 'black';
+  }
+
   g.started = true;
 
   socket.join(roomId);
 
   socket.emit('gameJoined', {
     roomId,
-    color: 'black',
+    color,
     gameInfo: g
   });
 
@@ -407,7 +432,7 @@ socket.on('joinGame', (roomId) => {
 
   updateLobby();
 
-  console.log('Partij gestart:', roomId);
+  console.log('Partij gestart:', roomId, '— joiner speelt', color);
 });
 
   // 5. ZETTEN
@@ -563,8 +588,11 @@ socket.on('joinGame', (roomId) => {
 
     // Een openstaand bord verlaten.
     if (!g.started && !g.finished) {
-      // Alleen de eigenaar kan het openstaande bord verlaten.
-      if (socket.playerName !== g.wit) {
+      // Alleen de wachtende speler (wit of zwart) kan het bord verlaten.
+      if (
+        socket.playerName !== g.wit &&
+        socket.playerName !== g.zwart
+      ) {
         return socket.emit(
           'returnToLobbyError',
           'Je kunt dit bord niet verlaten.'
