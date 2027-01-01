@@ -38,6 +38,26 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ACTIEVE PARTIJEN
 let games = {};
 
+// ONLINE SPELERS — altijd afgeleid van actieve sockets met playerName
+function getOnlineLijst() {
+  const namen = new Set();
+
+  for (const sock of io.of('/').sockets.values()) {
+    if (sock.playerName) {
+      namen.add(sock.playerName);
+    }
+  }
+
+  return [...namen].sort((a, b) =>
+    a.localeCompare(b, 'nl', { sensitivity: 'base' })
+  );
+}
+
+function updateOnline() {
+  const lijst = getOnlineLijst();
+  io.emit('onlineUpdate', lijst);
+}
+
 // LOBBY OVERZICHT
 function getPublicLobby() {
   const open = {};
@@ -56,6 +76,8 @@ function getPublicLobby() {
 
 function updateLobby() {
   io.emit('lobbyUpdate', getPublicLobby());
+  // Online-lijst altijd meegestuurd bij lobby-updates
+  updateOnline();
 }
 
 function isSpelerVanPartij(socket, g) {
@@ -156,6 +178,9 @@ io.on('connection', (socket) => {
 
       socket.emit('loginSuccess', socket.playerName);
       socket.emit('lobbyUpdate', getPublicLobby());
+      // Direct naar deze client + broadcast naar iedereen
+      socket.emit('onlineUpdate', getOnlineLijst());
+      updateOnline();
 
     } catch (err) {
       console.error('Registratiefout:', err);
@@ -206,11 +231,19 @@ io.on('connection', (socket) => {
 
       socket.emit('loginSuccess', socket.playerName);
       socket.emit('lobbyUpdate', getPublicLobby());
+      // Direct naar deze client + broadcast naar iedereen
+      socket.emit('onlineUpdate', getOnlineLijst());
+      updateOnline();
 
     } catch (err) {
       console.error('Inlogfout:', err);
       socket.emit('authError', 'Databasefout bij inloggen.');
     }
+  });
+
+  // Online-lijst op verzoek (bijv. na page-load / login)
+  socket.on('getOnline', () => {
+    socket.emit('onlineUpdate', getOnlineLijst());
   });
 
   // 3. NIEUW POTJE AANMAKEN
@@ -522,6 +555,10 @@ socket.on('joinGame', (roomId) => {
 
   // 12. VERBINDING VERBROKEN
   socket.on('disconnect', () => {
+    // playerName blijft tot de socket weg is; update ná cleanup via tick
+    // We broadcast na een microtask zodat deze socket uit io.sockets is
+    setImmediate(() => updateOnline());
+
     for (const [roomId, g] of Object.entries(games)) {
 
       const isWit = g.witSocket === socket.id;
