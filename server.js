@@ -38,6 +38,17 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ACTIEVE PARTIJEN
 let games = {};
 
+// LOBBY-CHAT (laatste berichten in geheugen)
+const CHAT_MAX = 80;
+const chatGeschiedenis = [];
+
+function pushChatBericht(bericht) {
+  chatGeschiedenis.push(bericht);
+  if (chatGeschiedenis.length > CHAT_MAX) {
+    chatGeschiedenis.shift();
+  }
+}
+
 // ONLINE SPELERS — altijd afgeleid van actieve sockets met playerName
 function getOnlineLijst() {
   const namen = new Set();
@@ -244,6 +255,33 @@ io.on('connection', (socket) => {
   // Online-lijst op verzoek (bijv. na page-load / login)
   socket.on('getOnline', () => {
     socket.emit('onlineUpdate', getOnlineLijst());
+  });
+
+  // Lobby-chat geschiedenis op verzoek
+  socket.on('getChat', () => {
+    if (!socket.playerName) return;
+    socket.emit('chatHistory', chatGeschiedenis);
+  });
+
+  // Lobby-chat bericht
+  socket.on('lobbyChat', (tekst) => {
+    if (!socket.playerName) return;
+
+    const schoon = String(tekst || '')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 300);
+
+    if (!schoon) return;
+
+    const bericht = {
+      naam: socket.playerName,
+      tekst: schoon,
+      tijd: Date.now()
+    };
+
+    pushChatBericht(bericht);
+    io.emit('lobbyChat', bericht);
   });
 
   // 3. NIEUW POTJE AANMAKEN
