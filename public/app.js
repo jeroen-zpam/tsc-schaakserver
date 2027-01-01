@@ -159,6 +159,40 @@ socket.on('lobbyUpdate', (games) => {
   }
 });
 
+// ONLINE SPELERS
+socket.on('onlineUpdate', (namen) => {
+  const list = document.getElementById('online-list');
+  const aantalEl = document.getElementById('online-aantal');
+  if (!list || !aantalEl) return;
+
+  aantalEl.innerText = String(namen.length);
+  list.innerHTML = '';
+
+  if (namen.length === 0) {
+    list.innerHTML = '<li>Nog niemand online</li>';
+    return;
+  }
+
+  for (const naam of namen) {
+    const li = document.createElement('li');
+    const isJij =
+      String(naam).trim().toLowerCase() ===
+      String(mijnNaam).trim().toLowerCase();
+
+    if (isJij) {
+      li.className = 'jij';
+      li.innerHTML =
+        '<span class="status-punt"></span>' +
+        naam + ' (jij)';
+    } else {
+      li.innerHTML =
+        '<span class="status-punt"></span>' + naam;
+    }
+
+    list.appendChild(li);
+  }
+});
+
 // NIEUW POTJE
 function maakPotje() {
   if (!socket.connected) {
