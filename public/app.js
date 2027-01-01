@@ -414,55 +414,85 @@ function startBord() {
       if (board && !wachtendePromotie) {
         board.position(game.fen());
       }
-    },
-
-    onSquareClick: (square) => {
-      if (spelAfgelopen || !partijGestart || wachtendePromotie) return;
-
-      if (
-        (game.turn() === 'w' && mijnKleur !== 'white') ||
-        (game.turn() === 'b' && mijnKleur !== 'black')
-      ) {
-        return;
-      }
-
-      const piece = game.get(square);
-      const mijnKleurLetter = mijnKleur === 'white' ? 'w' : 'b';
-
-      // Nog niets geselecteerd → eigen stuk selecteren
-      if (!geselecteerdVeld) {
-        if (piece && piece.color === mijnKleurLetter) {
-          geselecteerdVeld = square;
-          markeerSelectie(square);
-          markeerMogelijkeZetten(square);
-        }
-        return;
-      }
-
-      // Zelfde veld opnieuw → deselecteren
-      if (geselecteerdVeld === square) {
-        geselecteerdVeld = null;
-        wisSelectie();
-        return;
-      }
-
-      // Ander eigen stuk → selectie wisselen
-      if (piece && piece.color === mijnKleurLetter) {
-        geselecteerdVeld = square;
-        markeerSelectie(square);
-        markeerMogelijkeZetten(square);
-        return;
-      }
-
-      // Doelveld → zet proberen
-      const source = geselecteerdVeld;
-      geselecteerdVeld = null;
-      wisSelectie();
-      probeerZet(source, square, false);
     }
   });
 
+  // Klik-zetten: chessboard.js v1 heeft géén onSquareClick.
+  // We gebruiken event-delegatie op #myBoard (blijft werken na position-updates).
+  koppelKlikHandlers();
+
   window.addEventListener('resize', board.resize);
+}
+
+function koppelKlikHandlers() {
+  const boardEl = document.getElementById('myBoard');
+  if (!boardEl) return;
+
+  // Voorkom dubbele listeners bij herstart van het bord
+  boardEl.removeEventListener('click', onBoardClick);
+  boardEl.addEventListener('click', onBoardClick);
+}
+
+function onBoardClick(e) {
+  // Zoek het dichtstbijzijnde veld (werkt ook als je op een stuk-img klikt)
+  const squareEl = e.target.closest('.square-55d63');
+  if (!squareEl || !document.getElementById('myBoard').contains(squareEl)) {
+    return;
+  }
+
+  // classList bevat o.a. "square-55d63" en "square-e4"
+  const squareClass = Array.from(squareEl.classList)
+    .find(c => /^square-[a-h][1-8]$/.test(c));
+
+  if (!squareClass) return;
+  const square = squareClass.replace('square-', ''); // bijv. "e4"
+
+  handleSquareClick(square);
+}
+
+function handleSquareClick(square) {
+  if (spelAfgelopen || !partijGestart || wachtendePromotie) return;
+
+  if (
+    (game.turn() === 'w' && mijnKleur !== 'white') ||
+    (game.turn() === 'b' && mijnKleur !== 'black')
+  ) {
+    return;
+  }
+
+  const piece = game.get(square);
+  const mijnKleurLetter = mijnKleur === 'white' ? 'w' : 'b';
+
+  // Nog niets geselecteerd → eigen stuk selecteren
+  if (!geselecteerdVeld) {
+    if (piece && piece.color === mijnKleurLetter) {
+      geselecteerdVeld = square;
+      markeerSelectie(square);
+      markeerMogelijkeZetten(square);
+    }
+    return;
+  }
+
+  // Zelfde veld opnieuw → deselecteren
+  if (geselecteerdVeld === square) {
+    geselecteerdVeld = null;
+    wisSelectie();
+    return;
+  }
+
+  // Ander eigen stuk → selectie wisselen
+  if (piece && piece.color === mijnKleurLetter) {
+    geselecteerdVeld = square;
+    markeerSelectie(square);
+    markeerMogelijkeZetten(square);
+    return;
+  }
+
+  // Doelveld → zet proberen
+  const source = geselecteerdVeld;
+  geselecteerdVeld = null;
+  wisSelectie();
+  probeerZet(source, square, false);
 }
 
 /**
