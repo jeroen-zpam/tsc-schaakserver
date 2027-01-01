@@ -125,14 +125,15 @@ socket.on('lobbyUpdate', (games) => {
     const li = document.createElement('li');
 
     const span = document.createElement('span');
-    span.innerText = `${info.wit} (${info.tempoLabel})`;
+    const hostNaam = info.wachtend || info.wit;
+    span.innerText = `${hostNaam} (${info.tempoLabel})`;
 
     const button = document.createElement('button');
     button.innerText = 'Meespelen';
 
     button.onclick = () => {
       const eigenBord =
-        String(info.wit).trim().toLowerCase() ===
+        String(hostNaam).trim().toLowerCase() ===
         String(mijnNaam).trim().toLowerCase();
 
       if (eigenBord) {
