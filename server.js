@@ -10,10 +10,10 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// Geheime registratiecode
+// CLUBREGISTRATIE
 const CLUB_REGISTRATIE_CODE = process.env.CLUB_REGISTRATIE_CODE;
 
-// Verbinding met de permanente Turso-database
+// DATABASE
 const db = createClient({
   url: process.env.TURSO_DATABASE_URL,
   authToken: process.env.TURSO_AUTH_TOKEN,
@@ -35,9 +35,51 @@ initDb().catch(err => {
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ACTIEVE PARTIJEN
 let games = {};
 
-// Elke seconde de klokken bijwerken
+// LOBBY OVERZICHT
+function getPublicLobby() {
+  const open = {};
+
+  for (const [id, g] of Object.entries(games)) {
+    if (!g.started && !g.finished && !g.zwart) {
+      open[id] = {
+        wit: g.wit,
+        tempoLabel: g.tempoLabel
+      };
+    }
+  }
+
+  return open;
+}
+
+function updateLobby() {
+  io.emit('lobbyUpdate', getPublicLobby());
+}
+
+function isSpelerVanPartij(socket, g) {
+  return (
+    socket.playerName &&
+    (socket.playerName === g.wit ||
+     socket.playerName === g.zwart)
+  );
+}
+
+function zitInRoom(socket, roomId) {
+  return socket.rooms.has(roomId);
+}
+
+function verwijderPartijAlsIedereenVertrokkenIs(roomId, g) {
+  const room = io.sockets.adapter.rooms.get(roomId);
+
+  if (!room || room.size === 0) {
+    delete games[roomId];
+    updateLobby();
+  }
+}
+
+// KLOKKEN
 setInterval(() => {
   for (const [roomId, g] of Object.entries(games)) {
     if (g.started && !g.finished && g.hasClock) {
@@ -53,7 +95,10 @@ setInterval(() => {
             'gameOver',
             'Door de vlag! Zwart wint op tijd.'
           );
+
+          updateLobby();
         }
+
       } else {
         g.blackTime--;
 
@@ -65,6 +110,8 @@ setInterval(() => {
             'gameOver',
             'Door de vlag! Wit wint op tijd.'
           );
+
+          updateLobby();
         }
       }
 
@@ -76,10 +123,11 @@ setInterval(() => {
   }
 }, 1000);
 
+// SOCKET.IO
 io.on('connection', (socket) => {
 
-  // 1. REGISTREREN MET CLUBCODE
-  socket.on('register', async ({ naam, wachtwoord, clubcode }) => {
+  // 1. REGISTREREN
+  socket.on('register', async ({ naam, wachtwoord, clubcode } = {}) => {
     const schoneNaam = (naam || '').trim();
 
     if (!schoneNaam || !wachtwoord || wachtwoord.length < 4) {
@@ -110,7 +158,7 @@ io.on('connection', (socket) => {
       socket.emit('lobbyUpdate', getPublicLobby());
 
     } catch (err) {
-      console.error(err);
+      console.error('Registratiefout:', err);
 
       socket.emit(
         'authError',
@@ -120,8 +168,15 @@ io.on('connection', (socket) => {
   });
 
   // 2. INLOGGEN
-  socket.on('login', async ({ naam, wachtwoord }) => {
+  socket.on('login', async ({ naam, wachtwoord } = {}) => {
     const schoneNaam = (naam || '').trim();
+
+    if (!schoneNaam || !wachtwoord) {
+      return socket.emit(
+        'authError',
+        'Vul je naam en wachtwoord in.'
+      );
+    }
 
     try {
       const res = await db.execute({
@@ -139,34 +194,64 @@ io.on('connection', (socket) => {
       }
 
       const match = await bcrypt.compare(
-        wachtwoord || '',
+        wachtwoord,
         row.wachtwoord
       );
 
-      if (match) {
-        socket.playerName = row.naam;
-
-        socket.emit('loginSuccess', socket.playerName);
-        socket.emit('lobbyUpdate', getPublicLobby());
-
-      } else {
-        socket.emit('authError', 'Onjuist wachtwoord.');
+      if (!match) {
+        return socket.emit('authError', 'Onjuist wachtwoord.');
       }
 
+      socket.playerName = row.naam;
+
+      socket.emit('loginSuccess', socket.playerName);
+      socket.emit('lobbyUpdate', getPublicLobby());
+
     } catch (err) {
-      console.error(err);
+      console.error('Inlogfout:', err);
       socket.emit('authError', 'Databasefout bij inloggen.');
     }
   });
 
   // 3. NIEUW POTJE AANMAKEN
-  socket.on('createGame', ({ minutes, increment }) => {
-    if (!socket.playerName) return;
+  socket.on('createGame', ({ minutes, increment } = {}) => {
+    if (!socket.playerName) {
+      return socket.emit('createGameError', 'Je bent niet ingelogd.');
+    }
+
+    minutes = Number(minutes);
+    increment = Number(increment);
+
+    if (
+      !Number.isFinite(minutes) ||
+      !Number.isFinite(increment) ||
+      minutes < 0 ||
+      minutes > 180 ||
+      increment < 0 ||
+      increment > 60
+    ) {
+      return socket.emit('createGameError', 'Ongeldige speeltijd.');
+    }
+
+    // Een speler kan niet meerdere openstaande borden maken.
+    const bestaand = Object.entries(games).find(([id, g]) =>
+      g.wit === socket.playerName &&
+      !g.started &&
+      !g.finished
+    );
+
+    if (bestaand) {
+      return socket.emit(
+        'createGameError',
+        'Je hebt al een openstaand bord.'
+      );
+    }
 
     const roomId =
-      'tsc-' + Math.random().toString(36).substring(2, 7);
+      'tsc-' + Math.random().toString(36).substring(2, 10);
 
     const hasClock = minutes > 0;
+
     const tempoLabel = hasClock
       ? `${minutes}+${increment}`
       : 'Zonder klok';
@@ -175,13 +260,16 @@ io.on('connection', (socket) => {
       wit: socket.playerName,
       zwart: null,
 
+      witSocket: socket.id,
+      zwartSocket: null,
+
       hasClock,
       tempoLabel,
 
       whiteTime: minutes * 60,
       blackTime: minutes * 60,
 
-      increment: increment,
+      increment,
       turn: 'w',
 
       started: false,
@@ -196,46 +284,83 @@ io.on('connection', (socket) => {
       gameInfo: games[roomId]
     });
 
-    io.emit('lobbyUpdate', getPublicLobby());
+    updateLobby();
   });
 
-  // 4. MEEDOEN AAN POTJE
+  // 4. MEESPELEN
   socket.on('joinGame', (roomId) => {
-    if (!socket.playerName) return;
+    if (!socket.playerName) {
+      return socket.emit(
+        'joinGameError',
+        'Je bent niet ingelogd.'
+      );
+    }
 
     const g = games[roomId];
 
-    if (g && !g.zwart && !g.finished && g.wit !== socket.playerName) {
-      g.zwart = socket.playerName;
-      g.started = true;
-
-      socket.join(roomId);
-
-      socket.emit('gameJoined', {
-        roomId,
-        color: 'black',
-        gameInfo: g
-      });
-
-      io.to(roomId).emit('startGame', g);
-
-      io.emit('lobbyUpdate', getPublicLobby());
+    if (!g) {
+      return socket.emit(
+        'joinGameError',
+        'Dit potje bestaat niet meer. Vernieuw de lobby.'
+      );
     }
+
+    if (g.finished || g.started || g.zwart) {
+      return socket.emit(
+        'joinGameError',
+        'Dit potje is niet meer beschikbaar.'
+      );
+    }
+
+    if (g.wit === socket.playerName) {
+      return socket.emit(
+        'joinGameError',
+        'Je kunt niet tegen jezelf spelen.'
+      );
+    }
+
+    // Speler toevoegen
+    g.zwart = socket.playerName;
+    g.zwartSocket = socket.id;
+    g.started = true;
+
+    socket.join(roomId);
+
+    // Tweede speler krijgt het schaakbord.
+    socket.emit('gameJoined', {
+      roomId,
+      color: 'black',
+      gameInfo: g
+    });
+
+    // Beide spelers krijgen bericht dat de partij begint.
+    io.to(roomId).emit('startGame', {
+      wit: g.wit,
+      zwart: g.zwart,
+      tempoLabel: g.tempoLabel,
+      hasClock: g.hasClock
+    });
+
+    updateLobby();
   });
 
-  // 5. ZET VERWERKEN
-  socket.on('move', ({ roomId, move }) => {
+  // 5. ZETTEN
+  socket.on('move', ({ roomId, move } = {}) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
+    if (!move || !move.from || !move.to) return;
 
-    // Alleen de speler die aan zet is mag zetten.
-    const juisteSpeler =
+    const spelerAanZet =
       g.turn === 'w' ? g.wit : g.zwart;
 
-    if (socket.playerName !== juisteSpeler) return;
+    if (socket.playerName !== spelerAanZet) {
+      return;
+    }
 
+    // Extra tijd na een zet.
     if (g.hasClock) {
       if (g.turn === 'w') {
         g.whiteTime += g.increment;
@@ -246,6 +371,7 @@ io.on('connection', (socket) => {
 
     g.turn = g.turn === 'w' ? 'b' : 'w';
 
+    // Zet naar de tegenstander sturen.
     socket.to(roomId).emit('move', move);
 
     io.to(roomId).emit('clockUpdate', {
@@ -254,19 +380,13 @@ io.on('connection', (socket) => {
     });
   });
 
-  // 6. PARTIJBEËINDIGING DOOR SCHAAKMAT OF REMISE
-  socket.on('finishGame', ({ roomId, reden }) => {
+  // 6. PARTIJ BEËINDIGEN
+  socket.on('finishGame', ({ roomId, reden } = {}) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
-
-    if (
-      socket.playerName !== g.wit &&
-      socket.playerName !== g.zwart
-    ) {
-      return;
-    }
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
 
     g.finished = true;
 
@@ -275,7 +395,7 @@ io.on('connection', (socket) => {
       reden || 'De partij is afgelopen.'
     );
 
-    io.emit('lobbyUpdate', getPublicLobby());
+    updateLobby();
   });
 
   // 7. OPGEVEN
@@ -283,14 +403,8 @@ io.on('connection', (socket) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
-
-    if (
-      socket.playerName !== g.wit &&
-      socket.playerName !== g.zwart
-    ) {
-      return;
-    }
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
 
     g.finished = true;
 
@@ -302,7 +416,7 @@ io.on('connection', (socket) => {
       `${socket.playerName} heeft opgegeven. ${winnaar} wint!`
     );
 
-    io.emit('lobbyUpdate', getPublicLobby());
+    updateLobby();
   });
 
   // 8. REMISE AANBIEDEN
@@ -310,14 +424,8 @@ io.on('connection', (socket) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
-
-    if (
-      socket.playerName !== g.wit &&
-      socket.playerName !== g.zwart
-    ) {
-      return;
-    }
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
 
     socket.to(roomId).emit(
       'drawOffered',
@@ -330,14 +438,8 @@ io.on('connection', (socket) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
-
-    if (
-      socket.playerName !== g.wit &&
-      socket.playerName !== g.zwart
-    ) {
-      return;
-    }
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
 
     g.finished = true;
 
@@ -346,7 +448,7 @@ io.on('connection', (socket) => {
       'Remise overeengekomen!'
     );
 
-    io.emit('lobbyUpdate', getPublicLobby());
+    updateLobby();
   });
 
   // 10. REMISE WEIGEREN
@@ -354,91 +456,111 @@ io.on('connection', (socket) => {
     const g = games[roomId];
 
     if (!g || g.finished || !g.started) return;
-    if (!socket.rooms.has(roomId)) return;
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
 
     socket.to(roomId).emit('drawDeclined');
   });
 
-  // 11. TERUG NAAR DE LOBBY ZONDER UIT TE LOGGEN
+  // 11. TERUG NAAR DE LOBBY
   socket.on('returnToLobby', (roomId) => {
     const g = games[roomId];
 
-    // Controleer of de partij daadwerkelijk afgelopen is.
-    if (!g || !g.finished) {
+    if (!socket.playerName) {
+      return socket.emit(
+        'returnToLobbyError',
+        'Je bent niet ingelogd.'
+      );
+    }
+
+    if (!g) {
+      return socket.emit(
+        'returnToLobbyError',
+        'Dit bord bestaat niet meer.'
+      );
+    }
+
+    if (!zitInRoom(socket, roomId) || !isSpelerVanPartij(socket, g)) {
+      return socket.emit(
+        'returnToLobbyError',
+        'Je hoort niet bij deze partij.'
+      );
+    }
+
+    // Een actieve partij mag niet verlaten worden.
+    if (g.started && !g.finished) {
+      return socket.emit(
+        'returnToLobbyError',
+        'Je kunt pas terug naar de lobby als de partij afgelopen is.'
+      );
+    }
+
+    // Een openstaand bord verlaten.
+    if (!g.started && !g.finished) {
+      // Alleen de eigenaar kan het openstaande bord verlaten.
+      if (socket.playerName !== g.wit) {
+        return socket.emit(
+          'returnToLobbyError',
+          'Je kunt dit bord niet verlaten.'
+        );
+      }
+
+      socket.leave(roomId);
+      delete games[roomId];
+
+      socket.emit('returnedToLobby');
+      updateLobby();
+
       return;
     }
 
-    // Controleer of deze speler bij de partij hoort.
-    if (
-      socket.playerName !== g.wit &&
-      socket.playerName !== g.zwart
-    ) {
-      return;
-    }
-
-    // Controleer of de speler in deze room zit.
-    if (!socket.rooms.has(roomId)) {
-      return;
-    }
-
-    // Alleen de betreffende partij verlaten.
-    // De Socket.IO-verbinding en login blijven behouden.
+    // Afgelopen partij verlaten.
     socket.leave(roomId);
 
-    // Bevestig aan de client dat teruggaan is toegestaan.
     socket.emit('returnedToLobby');
 
-    // Lobby opnieuw bijwerken.
-    socket.emit('lobbyUpdate', getPublicLobby());
+    // Partij verwijderen zodra beide spelers weg zijn.
+    verwijderPartijAlsIedereenVertrokkenIs(roomId, g);
 
-    io.emit('lobbyUpdate', getPublicLobby());
+    updateLobby();
   });
 
-  // 12. SPELER VERLAAT DE PAGINA
+  // 12. VERBINDING VERBROKEN
   socket.on('disconnect', () => {
     for (const [roomId, g] of Object.entries(games)) {
 
-      if (
-        g.wit === socket.playerName ||
-        g.zwart === socket.playerName
-      ) {
+      const isWit = g.witSocket === socket.id;
+      const isZwart = g.zwartSocket === socket.id;
 
-        if (!g.started) {
-          delete games[roomId];
+      if (!isWit && !isZwart) continue;
 
-          io.emit('lobbyUpdate', getPublicLobby());
-
-        } else if (!g.finished) {
-          g.finished = true;
-
-          io.to(roomId).emit(
-            'gameOver',
-            `${socket.playerName} heeft de verbinding verbroken.`
-          );
-        }
+      // Openstaand bord verwijderen als de eigenaar wegvalt.
+      if (!g.started) {
+        delete games[roomId];
+        updateLobby();
+        continue;
       }
+
+      // Actieve partij beëindigen bij verbindingsverlies.
+      if (!g.finished) {
+        g.finished = true;
+
+        io.to(roomId).emit(
+          'gameOver',
+          `${socket.playerName || 'Een speler'} heeft de verbinding verbroken.`
+        );
+
+        updateLobby();
+      }
+
+      // Een afgelopen partij wordt opgeruimd als iedereen weg is.
+      verwijderPartijAlsIedereenVertrokkenIs(roomId, g);
     }
   });
 
 });
 
-// 13. OPENSTAANDE POTJES OPHALEN
-function getPublicLobby() {
-  const open = {};
-
-  for (const [id, g] of Object.entries(games)) {
-    if (!g.zwart && !g.finished) {
-      open[id] = {
-        wit: g.wit,
-        tempoLabel: g.tempoLabel
-      };
-    }
-  }
-
-  return open;
-}
-
-// 14. SERVER STARTEN
+// SERVER STARTEN
 const PORT = process.env.PORT || 3000;
 
 server.listen(PORT, () => {
