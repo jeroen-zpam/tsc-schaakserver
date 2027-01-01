@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="nl">
 <head>
@@ -9,7 +8,7 @@
 
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
 
-<style>
+  <style>
     :root {
       --tsc-ink: #21160f;
       --tsc-brown: #5a2b12;
@@ -250,6 +249,68 @@
     #auth-fout { font-family: Arial, sans-serif; }
     #myBoard { overflow: hidden; border-radius: 4px; }
 
+    /* Selectie & mogelijke zetten */
+    .highlight-select {
+      box-shadow: inset 0 0 0 4px #d7a64b !important;
+    }
+    .highlight-move {
+      box-shadow: inset 0 0 0 3px rgba(53, 107, 69, 0.7) !important;
+    }
+
+    /* Promotie-dialoog */
+    #promotie-dialog {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(33, 22, 15, 0.55);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    #promotie-dialog.open {
+      display: flex;
+    }
+    #promotie-dialog .inner {
+      background: #fffdf7;
+      border: 1px solid #e8d9bd;
+      border-top: 5px solid #a94716;
+      border-radius: 12px;
+      padding: 18px 20px;
+      text-align: center;
+      box-shadow: 0 12px 34px rgba(49, 28, 12, .18);
+      max-width: 320px;
+      width: 90%;
+    }
+    #promotie-dialog h3 {
+      margin: 0 0 14px;
+      color: #5a2b12;
+      font-size: 18px;
+    }
+    #promotie-dialog .keuzes {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    #promotie-dialog button.promotie-knop {
+      width: 56px;
+      height: 56px;
+      padding: 0;
+      margin: 0;
+      font-size: 28px;
+      line-height: 1;
+      background: #fff8e9;
+      color: #21160f;
+      border: 1px solid #d8c6a8;
+      border-radius: 8px;
+    }
+    #promotie-dialog button.promotie-knop:hover {
+      background: #f5e5c7;
+      border-color: #a94716;
+      filter: none;
+      transform: none;
+    }
+
     @media (max-width: 520px) {
       body { padding: 14px 10px 30px; }
       .club-header { padding: 9px; margin-bottom: 14px; border-radius: 11px; }
@@ -399,553 +460,25 @@
   </div>
 
   <div id="melding"></div>
-          
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
-<script src="/socket.io/socket.io.js"></script>
-
-<script>
-const socket = io();
-
-let isRegistreren = false;
-let board = null;
-let game = new Chess();
-
-let huidigeRoom = null;
-let mijnKleur = 'white';
-let mijnNaam = '';
-let witSpeler = '';
-let zwartSpeler = '';
-
-let spelAfgelopen = false;
-let partijGestart = false;
-let remiseAangeboden = false;
-
-// MELDINGEN
-function melding(tekst) {
-  const el = document.getElementById('melding');
-  el.innerText = tekst;
-  el.className = 'fout';
-}
-
-function wisMelding() {
-  const el = document.getElementById('melding');
-  el.innerText = '';
-  el.className = '';
-  el.style.display = 'none';
-}
-
-// INLOGGEN EN REGISTREREN
-function wisselModus() {
-  isRegistreren = !isRegistreren;
-
-  document.getElementById('auth-fout').innerText = '';
-
-  document.getElementById('registratie-veld').style.display =
-    isRegistreren ? 'block' : 'none';
-
-  document.getElementById('auth-titel').innerText =
-    isRegistreren ? 'Account aanmaken' :
-    'Twellose Schaakclub - Inloggen';
-
-  document.getElementById('actie-knop').innerText =
-    isRegistreren ? 'Registreren' : 'Inloggen';
-
-  document.getElementById('wissel-tekst').innerText =
-    isRegistreren ? 'Al een account?' : 'Nog geen account?';
-
-  document.getElementById('wissel-knop').innerText =
-    isRegistreren ? 'Log hier in' :
-    'Registreer met clubcode';
-}
-
-function verstuurAuth() {
-  const naam = document.getElementById('input-naam').value.trim();
-  const wachtwoord =
-    document.getElementById('input-wachtwoord').value;
-
-  if (!naam || !wachtwoord) {
-    document.getElementById('auth-fout').innerText =
-      'Vul je naam en wachtwoord in.';
-    return;
-  }
-
-  if (!socket.connected) {
-    document.getElementById('auth-fout').innerText =
-      'Geen verbinding met de server.';
-    return;
-  }
-
-  if (isRegistreren) {
-    const clubcode =
-      document.getElementById('input-clubcode').value;
-
-    socket.emit('register', {
-      naam,
-      wachtwoord,
-      clubcode
-    });
-  } else {
-    socket.emit('login', {
-      naam,
-      wachtwoord
-    });
-  }
-}
-
-socket.on('authError', (msg) => {
-  document.getElementById('auth-fout').innerText = msg;
-});
-
-socket.on('loginSuccess', (naam) => {
-  mijnNaam = naam;
-
-  document.getElementById('auth-scherm').style.display = 'none';
-  document.getElementById('lobby-scherm').style.display = 'block';
-  document.getElementById('speler-naam').innerText = naam;
-
-  wisMelding();
-});
-
-// VERBINDING
-socket.on('connect_error', () => {
-  melding('Verbinding met de schaakserver mislukt.');
-});
-
-// LOBBY
-
-socket.on('lobbyUpdate', (games) => {
-  const list = document.getElementById('games-list');
-  list.innerHTML = '';
-
-  for (const [id, info] of Object.entries(games)) {
-    const li = document.createElement('li');
-
-    const span = document.createElement('span');
-    span.innerText = `${info.wit} (${info.tempoLabel})`;
-
-    const button = document.createElement('button');
-    button.innerText = 'Meespelen';
-
-button.onclick = () => {
-  const eigenBord =
-    String(info.wit).trim().toLowerCase() ===
-    String(mijnNaam).trim().toLowerCase();
-
-  if (eigenBord) {
-    const el = document.getElementById('melding');
-
-    el.innerText =
-      'Je kunt niet tegen jezelf spelen. ' +
-      'Log in met een ander account om mee te spelen.';
-
-    el.className = 'fout';
-    el.style.display = 'block';
-
-    return;
-  }
-
-  wisMelding();
-  doeMee(id);
-};
-    
-    li.appendChild(span);
-    li.appendChild(button);
-    list.appendChild(li);
-  }
-
-  if (Object.keys(games).length === 0) {
-    list.innerHTML =
-      '<li>Geen openstaande potjes. Start er zelf een!</li>';
-  }
-});
-
-// NIEUW POTJE
-function maakPotje() {
-  if (!socket.connected) {
-    melding('Geen verbinding met de server.');
-    return;
-  }
-
-  const [min, inc] =
-    document.getElementById('tempo-keuze')
-      .value.split(',').map(Number);
-
-  wisMelding();
-
-  socket.emit('createGame', {
-    minutes: min,
-    increment: inc
-  });
-}
-
-// MEESPELEN
-function doeMee(roomId) {
-  if (!socket.connected) {
-    melding('Geen verbinding met de schaakserver.');
-    return;
-  }
-
-  if (!mijnNaam) {
-    melding('Je bent niet ingelogd.');
-    return;
-  }
-
-  wisMelding();
-
-  socket.emit('joinGame', roomId);
-}
-
-socket.on('joinGameError', (msg) => {
-  melding(msg);
-});
-
-socket.on('createGameError', (msg) => {
-  melding(msg);
-});
-
-// PARTIJ OPENEN
-socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
-  huidigeRoom = roomId;
-  mijnKleur = color;
-
-  spelAfgelopen = false;
-  partijGestart = !!gameInfo.started;
-  remiseAangeboden = false;
-
-  game.reset();
-
-  witSpeler = gameInfo.wit || '';
-  zwartSpeler = gameInfo.zwart || '';
-
-  document.getElementById('lobby-scherm').style.display = 'none';
-  document.getElementById('game-scherm').style.display = 'block';
-
-  document.getElementById('naam-onder').innerText = mijnNaam;
-
-  document.getElementById('naam-boven').innerText =
-    mijnKleur === 'white'
-      ? (gameInfo.zwart || 'Tegenstander')
-      : (gameInfo.wit || 'Tegenstander');
-
-  document.getElementById('status-tekst').innerText =
-    partijGestart
-      ? 'Partij bezig'
-      : 'Wachten op tegenstander...';
-
-  document.getElementById('einde-melding').style.display = 'none';
-  document.getElementById('remise-melding').style.display = 'none';
-
-  document.getElementById('knop-remise').disabled = !partijGestart;
-  document.getElementById('knop-opgeven').disabled = !partijGestart;
-
-  // Terug naar de lobby mag als de partij nog niet gestart is.
-  document.getElementById('knop-lobby').disabled = partijGestart;
-
-  updateKlokWeergave(
-    gameInfo.whiteTime,
-    gameInfo.blackTime,
-    gameInfo.hasClock
-  );
-
-  startBord();
-});
-
-// PARTIJ START
-socket.on('startGame', (info) => {
-  witSpeler = info.wit;
-  zwartSpeler = info.zwart;
-
-  partijGestart = true;
-
-  document.getElementById('status-tekst').innerText =
-    `Partij bezig (${info.tempoLabel})`;
-
-  document.getElementById('naam-boven').innerText =
-    mijnKleur === 'white' ? info.zwart : info.wit;
-
-  document.getElementById('knop-remise').disabled = false;
-  document.getElementById('knop-opgeven').disabled = false;
-
-  // Tijdens de actieve partij is teruggaan geblokkeerd.
-  document.getElementById('knop-lobby').disabled = true;
-});
-
-// KLOK
-socket.on('clockUpdate', ({ whiteTime, blackTime }) => {
-  updateKlokWeergave(whiteTime, blackTime, true);
-});
-
-function updateKlokWeergave(wSec, bSec, hasClock) {
-  if (!hasClock) {
-    document.getElementById('klok-boven').innerText = 'Geen klok';
-    document.getElementById('klok-onder').innerText = 'Geen klok';
-    return;
-  }
-
-  const mijnTijd =
-    mijnKleur === 'white' ? wSec : bSec;
-
-  const tegenTijd =
-    mijnKleur === 'white' ? bSec : wSec;
-
-  document.getElementById('klok-onder').innerText =
-    formatTijd(mijnTijd);
-
-  document.getElementById('klok-boven').innerText =
-    formatTijd(tegenTijd);
-}
-
-function formatTijd(sec) {
-  sec = Math.max(0, Number(sec) || 0);
-
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
-}
-
-// OPGEVEN
-function geefOp() {
-  if (spelAfgelopen || !partijGestart) return;
-
-  if (confirm('Weet je zeker dat je wilt opgeven?')) {
-    socket.emit('resign', huidigeRoom);
-  }
-}
-
-// REMISE AANBIEDEN
-function biedRemise() {
-  if (spelAfgelopen || !partijGestart || remiseAangeboden) return;
-
-  socket.emit('offerDraw', huidigeRoom);
-
-  remiseAangeboden = true;
-
-  const knop = document.getElementById('knop-remise');
-  knop.innerText = 'Remise aangeboden...';
-  knop.disabled = true;
-}
-
-// REMISE ONTVANGEN
-socket.on('drawOffered', (aanbieder) => {
-  if (spelAfgelopen) return;
-
-  document.getElementById('remise-aanbieder').innerText = aanbieder;
-  document.getElementById('remise-melding').style.display = 'block';
-});
-
-// REMISE BEANTWOORDEN
-function beantwoordRemise(geaccepteerd) {
-  document.getElementById('remise-melding').style.display = 'none';
-
-  if (geaccepteerd) {
-    socket.emit('acceptDraw', huidigeRoom);
-  } else {
-    socket.emit('declineDraw', huidigeRoom);
-  }
-}
-
-socket.on('drawDeclined', () => {
-  alert('Je tegenstander heeft het remise-aanbod afgewezen.');
-
-  remiseAangeboden = false;
-
-  const knop = document.getElementById('knop-remise');
-  knop.innerText = 'Remise aanbieden';
-  knop.disabled = spelAfgelopen;
-});
-
-// SCHAAKBORD
-function startBord() {
-  if (board) {
-    board.destroy();
-    board = null;
-  }
-
-  document.getElementById('myBoard').innerHTML = '';
-
-  board = Chessboard('myBoard', {
-    draggable: true,
-    orientation: mijnKleur,
-    position: 'start',
-
-    pieceTheme:
-      'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
-
-    onDrop: (source, target) => {
-      if (spelAfgelopen || !partijGestart) {
-        return 'snapback';
-      }
-
-      if (
-        (game.turn() === 'w' && mijnKleur !== 'white') ||
-        (game.turn() === 'b' && mijnKleur !== 'black')
-      ) {
-        return 'snapback';
-      }
-
-      const move = game.move({
-        from: source,
-        to: target,
-        promotion: 'q'
-      });
-
-      if (move === null) return 'snapback';
-
-      socket.emit('move', {
-        roomId: huidigeRoom,
-        move
-      });
-
-      controleerSpelEinde();
-
-      return undefined;
-    }
-  });
-
-  window.addEventListener('resize', board.resize);
-}
-
-socket.on('move', (move) => {
-  if (spelAfgelopen) return;
-
-  const result = game.move(move);
-
-  if (result && board) {
-    board.position(game.fen());
-    controleerSpelEinde();
-  }
-});
-
-// PARTIJEINDE CONTROLEREN
-function controleerSpelEinde() {
-  if (spelAfgelopen || !partijGestart) return;
-
-  if (game.in_checkmate()) {
-    socket.emit('finishGame', {
-      roomId: huidigeRoom,
-      reden: 'Schaakmat!'
-    });
-  } else if (game.in_draw()) {
-    socket.emit('finishGame', {
-      roomId: huidigeRoom,
-      reden: 'Remise!'
-    });
-  }
-}
-</script>
-
-
-<script>
-// PARTIJ AFGELOPEN
-socket.on('gameOver', (reden) => {
-  if (spelAfgelopen) return;
-
-  spelAfgelopen = true;
-
-  document.getElementById('status-tekst').innerText = reden;
-
-  document.getElementById('remise-melding').style.display = 'none';
-  document.getElementById('einde-melding').style.display = 'block';
-
-  document.getElementById('knop-remise').disabled = true;
-  document.getElementById('knop-opgeven').disabled = true;
-
-  // Na afloop mag terug naar de lobby.
-  document.getElementById('knop-lobby').disabled = false;
-
-  alert(reden);
-});
-
-// TERUG NAAR DE LOBBY
-function terugNaarLobby() {
-  if (!huidigeRoom) return;
-
-  if (partijGestart && !spelAfgelopen) {
-    melding('Je kunt tijdens een actieve partij niet terug naar de lobby.');
-    return;
-  }
-
-  socket.emit('returnToLobby', huidigeRoom);
-}
-
-socket.on('returnToLobbyError', (msg) => {
-  melding(msg);
-});
-
-// TERUGKEER BEVESTIGD
-socket.on('returnedToLobby', () => {
-  if (board) {
-    board.destroy();
-    board = null;
-  }
-
-  document.getElementById('myBoard').innerHTML = '';
-
-  game.reset();
-
-  huidigeRoom = null;
-  spelAfgelopen = false;
-  partijGestart = false;
-  remiseAangeboden = false;
-
-  witSpeler = '';
-  zwartSpeler = '';
-
-  document.getElementById('game-scherm').style.display = 'none';
-  document.getElementById('lobby-scherm').style.display = 'block';
-
-  document.getElementById('status-tekst').innerText =
-    'Wachten op tegenstander...';
-
-  document.getElementById('einde-melding').style.display = 'none';
-  document.getElementById('remise-melding').style.display = 'none';
-
-  document.getElementById('knop-lobby').disabled = true;
-  document.getElementById('knop-remise').disabled = true;
-  document.getElementById('knop-opgeven').disabled = true;
-
-  document.getElementById('knop-remise').innerText =
-    'Remise aanbieden';
-
-  document.getElementById('klok-boven').innerText = '--:--';
-  document.getElementById('klok-onder').innerText = '--:--';
-
-  wisMelding();
-
-  // BELANGRIJK:
-  // We loggen niet uit.
-  // We verbreken de socketverbinding niet.
-  // De speler blijft ingelogd.
-});
-
-// PGN DOWNLOADEN
-function downloadPGN() {
-  game.header(
-    'Event', 'Twellose Schaakclub Online',
-    'White', witSpeler || 'Wit',
-    'Black', zwartSpeler || 'Zwart'
-  );
-
-  const blob = new Blob([game.pgn()], {
-    type: 'text/plain'
-  });
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-
-  a.href = url;
-  a.download =
-    `TSC-partij-${new Date().toISOString().slice(0,10)}.pgn`;
-
-  a.click();
-
-  URL.revokeObjectURL(url);
-}
-</script>
+  <!-- Promotie-dialoog -->
+  <div id="promotie-dialog">
+    <div class="inner">
+      <h3>Kies promotiestuk</h3>
+      <div class="keuzes">
+        <button type="button" class="promotie-knop" data-piece="q" title="Dame">♕</button>
+        <button type="button" class="promotie-knop" data-piece="r" title="Toren">♖</button>
+        <button type="button" class="promotie-knop" data-piece="b" title="Loper">♗</button>
+        <button type="button" class="promotie-knop" data-piece="n" title="Paard">♘</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
 
 </body>
 </html>
