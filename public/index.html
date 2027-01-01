@@ -4,97 +4,177 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Twellose Schaakclub - Online Lobby</title>
+  <title>Twellose Schaakclub | Online schaken</title>
+  <meta name="theme-color" content="#5a2b12">
 
   <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
 
-  <style>
+<style>
+    :root {
+      --tsc-ink: #21160f;
+      --tsc-brown: #5a2b12;
+      --tsc-rust: #a94716;
+      --tsc-gold: #d7a64b;
+      --tsc-cream: #fff8e9;
+      --tsc-paper: #fffdf7;
+      --tsc-line: #e8d9bd;
+      --tsc-muted: #786b5d;
+      --tsc-green: #356b45;
+      --tsc-red: #a9362a;
+      --tsc-shadow: 0 12px 34px rgba(49, 28, 12, .12);
+    }
+
+    * { box-sizing: border-box; }
+
     body {
-      font-family: Arial, sans-serif;
-      max-width: 600px;
-      margin: 20px auto;
-      padding: 0 15px;
-      background: #f4f4f4;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--tsc-ink);
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 50% -10%, rgba(215,166,75,.22), transparent 48%),
+        linear-gradient(180deg, #f3e4c8 0%, #fbf7ef 300px, #f7f1e7 100%);
+    }
+
+    .club-header {
+      width: 100%;
+      margin: 0 auto 22px;
+      padding: 14px;
+      border: 1px solid rgba(123, 67, 25, .18);
+      border-radius: 16px;
+      background: linear-gradient(135deg, #fffdf6, #f5e5c7);
+      box-shadow: var(--tsc-shadow);
+      text-align: center;
+    }
+    .club-header img {
+      display: block;
+      width: 100%;
+      max-width: 700px;
+      max-height: 150px;
+      object-fit: contain;
+      margin: 0 auto;
+    }
+    .club-header p {
+      margin: 8px 0 0;
+      color: var(--tsc-brown);
+      font: 600 11px/1.4 Arial, sans-serif;
+      letter-spacing: .22em;
+      text-transform: uppercase;
     }
 
     .kaart {
-      background: white;
-      padding: 20px;
-      border-radius: 8px;
-      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      background: rgba(255,253,247,.97);
+      padding: clamp(20px, 4vw, 30px);
+      border: 1px solid var(--tsc-line);
+      border-top: 5px solid var(--tsc-rust);
+      border-radius: 15px;
+      box-shadow: var(--tsc-shadow);
+    }
+
+    h2, h3 {
+      color: var(--tsc-brown);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    h2 {
+      margin: 0 0 20px;
+      font-size: clamp(23px, 4vw, 30px);
+      line-height: 1.18;
+    }
+    h3 {
+      margin: 22px 0 10px;
+      font-size: 20px;
     }
 
     input, select, button {
-      padding: 10px;
-      margin: 6px 0;
-      font-size: 15px;
+      padding: 12px 14px;
+      margin: 7px 0;
+      font: 15px Arial, sans-serif;
       box-sizing: border-box;
     }
-
-    input {
+    input, select {
       width: 100%;
-      border: 1px solid #ccc;
-      border-radius: 4px;
+      color: var(--tsc-ink);
+      background: #fffefa;
+      border: 1px solid #d8c6a8;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, select:focus {
+      border-color: var(--tsc-rust);
+      box-shadow: 0 0 0 3px rgba(169,71,22,.12);
     }
 
     button {
-      background: #0056b3;
-      color: white;
-      border: none;
-      border-radius: 4px;
+      background: var(--tsc-rust);
+      color: #fff;
+      border: 1px solid var(--tsc-rust);
+      border-radius: 8px;
       cursor: pointer;
+      font-weight: 700;
+      transition: transform .12s, filter .12s, box-shadow .12s;
     }
-
-    button:hover {
-      opacity: 0.9;
+    button:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(90,43,18,.16);
     }
-
+    button:active:not(:disabled) { transform: translateY(0); }
     button:disabled {
-      background: #ccc;
+      background: #c9c1b5 !important;
+      border-color: #c9c1b5 !important;
+      color: #f9f6f0 !important;
       cursor: not-allowed;
+      box-shadow: none;
     }
-
     .link-knop {
-      background: none;
-      color: #0056b3;
+      background: none !important;
+      color: var(--tsc-rust) !important;
+      border: 0 !important;
       text-decoration: underline;
-      padding: 0;
+      padding: 0 2px;
       font-size: 14px;
+      box-shadow: none !important;
     }
 
-    ul {
-      list-style: none;
-      padding: 0;
-    }
-
+    ul { list-style: none; padding: 0; margin: 10px 0 0; }
     li {
-      padding: 10px;
-      border-bottom: 1px solid #eee;
+      padding: 12px 10px;
+      border-bottom: 1px solid #eee4d4;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 10px;
+      font-family: Arial, sans-serif;
+      font-size: 14px;
     }
+    li:last-child { border-bottom: 0; }
+    li button { flex-shrink: 0; }
 
     .klok-balk {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: #222;
-      color: #fff;
-      padding: 8px 14px;
-      border-radius: 4px;
-      margin: 8px auto;
-      max-width: 450px;
-      font-weight: bold;
+      gap: 12px;
+      background: linear-gradient(110deg, #2b1b12, #573018);
+      color: #fff8e9;
+      padding: 11px 15px;
+      border: 1px solid rgba(215,166,75,.45);
+      border-radius: 9px;
+      margin: 12px auto;
+      max-width: 520px;
+      font: 700 14px Arial, sans-serif;
     }
-
     .tijd {
-      font-family: monospace;
-      font-size: 20px;
-      background: #444;
-      padding: 2px 8px;
-      border-radius: 4px;
+      font: 700 21px/1.2 "Courier New", monospace;
+      color: #ffe4a3;
+      background: rgba(0,0,0,.25);
+      padding: 5px 10px;
+      border-radius: 6px;
+      min-width: 78px;
+      text-align: center;
     }
 
     .knoppen-rij {
@@ -102,47 +182,95 @@
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
-      margin-top: 15px;
+      margin-top: 18px;
     }
+    .knoppen-rij button { flex: 1 1 145px; }
 
+    #tempo-keuze { margin: 10px 0; }
+    #lobby-scherm > div[style*="background"] {
+      background: #f7edd9 !important;
+      border: 1px solid var(--tsc-line);
+      border-radius: 10px !important;
+      padding: 16px !important;
+    }
     #remise-melding {
-      background: #fff3cd;
-      border: 1px solid #ffeeba;
-      padding: 12px;
-      border-radius: 6px;
-      margin: 10px auto;
-      max-width: 450px;
+      background: #fff2cf;
+      border: 1px solid #e8c66f;
+      padding: 14px;
+      border-radius: 9px;
+      margin: 12px auto;
+      max-width: 520px;
       text-align: center;
+      font-family: Arial, sans-serif;
     }
-
+    #remise-melding button[style*="28a745"] {
+      background: var(--tsc-green) !important;
+      border-color: var(--tsc-green) !important;
+      color: white !important;
+    }
+    #remise-melding button[style*="dc3545"],
+    #knop-opgeven {
+      background: var(--tsc-red) !important;
+      border-color: var(--tsc-red) !important;
+      color: white !important;
+    }
+    #knop-remise {
+      background: #e0b34e !important;
+      border-color: #c58b22 !important;
+      color: #28190d !important;
+    }
+    #knop-lobby {
+      background: #66594d !important;
+      border-color: #66594d !important;
+    }
     #einde-melding {
       display: none;
-      background: #d4edda;
-      border: 1px solid #c3e6cb;
-      padding: 12px;
-      border-radius: 6px;
-      margin: 10px auto;
+      background: #e8f2e7;
+      border: 1px solid #b9d1b6;
+      padding: 14px;
+      border-radius: 9px;
+      margin: 12px auto;
       text-align: center;
-      color: #155724;
-      font-weight: bold;
+      color: #285333;
+      font: 700 14px Arial, sans-serif;
     }
-
     #melding {
-      margin-top: 10px;
-      padding: 10px;
-      border-radius: 5px;
-      display: none;
+      margin: 12px auto 0;
+      padding: 12px 14px;
+      border-radius: 8px;
+      max-width: 760px;
+      font: 14px/1.5 Arial, sans-serif;
     }
-
     #melding.fout {
       display: block;
       color: #842029;
       background: #f8d7da;
+      border: 1px solid #efb9bf;
+    }
+    #auth-fout { font-family: Arial, sans-serif; }
+    #myBoard { overflow: hidden; border-radius: 4px; }
+
+    @media (max-width: 520px) {
+      body { padding: 14px 10px 30px; }
+      .club-header { padding: 9px; margin-bottom: 14px; border-radius: 11px; }
+      .club-header img { max-height: 105px; }
+      .kaart { padding: 17px 14px; border-radius: 12px; }
+      li { align-items: flex-start; }
+      li button { padding: 9px 10px; }
+      .klok-balk { padding: 9px 11px; }
+      .tijd { font-size: 18px; }
+      .knoppen-rij button { flex-basis: 100%; }
     }
   </style>
 </head>
 
 <body>
+
+  <header class="club-header">
+    <img src="/tsc.webp" alt="Twellose Schaakclub — sinds 1935">
+    <p>Online schaken • Twellose Schaakclub</p>
+  </header>
+
 
   <!-- INLOGGEN -->
   <div id="auth-scherm" class="kaart">
