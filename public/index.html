@@ -402,23 +402,27 @@ socket.on('lobbyUpdate', (games) => {
     button.innerText = 'Meespelen';
 
 button.onclick = () => {
-  alert('KNOP WERKT. Bord: ' + id);
-
-  alert('Jouw naam: ' + mijnNaam);
-  alert('Naam eigenaar: ' + info.wit);
-
-  if (
+  const eigenBord =
     String(info.wit).trim().toLowerCase() ===
-    String(mijnNaam).trim().toLowerCase()
-  ) {
-    alert('DIT IS JE EIGEN BORD. Je kunt niet tegen jezelf spelen.');
+    String(mijnNaam).trim().toLowerCase();
+
+  if (eigenBord) {
+    const el = document.getElementById('melding');
+
+    el.innerText =
+      'Je kunt niet tegen jezelf spelen. ' +
+      'Log in met een ander account om mee te spelen.';
+
+    el.className = 'fout';
+    el.style.display = 'block';
+
     return;
   }
 
-  alert('Andere speler. We proberen verbinding te maken.');
-
+  wisMelding();
   doeMee(id);
 };
+    
     li.appendChild(span);
     li.appendChild(button);
     list.appendChild(li);
