@@ -288,61 +288,56 @@ io.on('connection', (socket) => {
   });
 
   // 4. MEESPELEN
-  socket.on('joinGame', (roomId) => {
-    if (!socket.playerName) {
-      return socket.emit(
-        'joinGameError',
-        'Je bent niet ingelogd.'
-      );
-    }
 
-    const g = games[roomId];
+socket.on('joinGame', (roomId) => {
+  console.log('Meespelen aangevraagd:', roomId);
+  console.log('Speler:', socket.playerName);
 
-    if (!g) {
-      return socket.emit(
-        'joinGameError',
-        'Dit potje bestaat niet meer. Vernieuw de lobby.'
-      );
-    }
+  if (!socket.playerName) {
+    return socket.emit('joinGameError',
+      'Je bent niet ingelogd.');
+  }
 
-    if (g.finished || g.started || g.zwart) {
-      return socket.emit(
-        'joinGameError',
-        'Dit potje is niet meer beschikbaar.'
-      );
-    }
+  const g = games[roomId];
 
-    if (g.wit === socket.playerName) {
-      return socket.emit(
-        'joinGameError',
-        'Je kunt niet tegen jezelf spelen.'
-      );
-    }
+  if (!g) {
+    return socket.emit('joinGameError',
+      'Dit bord bestaat niet meer. Vernieuw de lobby.');
+  }
 
-    // Speler toevoegen
-    g.zwart = socket.playerName;
-    g.zwartSocket = socket.id;
-    g.started = true;
+  if (g.finished || g.started || g.zwart) {
+    return socket.emit('joinGameError',
+      'Dit bord is niet meer beschikbaar.');
+  }
 
-    socket.join(roomId);
+  if (g.wit === socket.playerName) {
+    return socket.emit('joinGameError',
+      'Je kunt niet tegen jezelf spelen.');
+  }
 
-    // Tweede speler krijgt het schaakbord.
-    socket.emit('gameJoined', {
-      roomId,
-      color: 'black',
-      gameInfo: g
-    });
+  g.zwart = socket.playerName;
+  g.zwartSocket = socket.id;
+  g.started = true;
 
-    // Beide spelers krijgen bericht dat de partij begint.
-    io.to(roomId).emit('startGame', {
-      wit: g.wit,
-      zwart: g.zwart,
-      tempoLabel: g.tempoLabel,
-      hasClock: g.hasClock
-    });
+  socket.join(roomId);
 
-    updateLobby();
+  socket.emit('gameJoined', {
+    roomId,
+    color: 'black',
+    gameInfo: g
   });
+
+  io.to(roomId).emit('startGame', {
+    wit: g.wit,
+    zwart: g.zwart,
+    tempoLabel: g.tempoLabel,
+    hasClock: g.hasClock
+  });
+
+  updateLobby();
+
+  console.log('Partij gestart:', roomId);
+});
 
   // 5. ZETTEN
   socket.on('move', ({ roomId, move } = {}) => {
