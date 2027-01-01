@@ -17,6 +17,8 @@ let remiseAangeboden = false;
 // Klik-zetten & promotie
 let geselecteerdVeld = null;
 let wachtendePromotie = null; // { source, target } zolang de dialoog open is
+let netGesleept = false;      // voorkomt dat mouseup-na-drag als klik telt
+let sleepBron = null;         // veld waarvandaan gesleept wordt
 
 // MELDINGEN
 function melding(tekst) {
@@ -397,28 +399,50 @@ function startBord() {
         return false;
       }
 
-      // Bij slepen de klik-selectie wissen
-      geselecteerdVeld = null;
-      wisSelectie();
+      sleepBron = source;
+      netGesleept = false;
+
+      // Selecteer meteen bij mousedown (korte klik = selecteren)
+      geselecteerdVeld = source;
+      markeerSelectie(source);
+      markeerMogelijkeZetten(source);
+
       return true;
     },
 
     onDrop: (source, target) => {
-      // Bij promotie: stuk terugzetten en dialoog tonen
-      const result = probeerZet(source, target, true);
-      return result;
+      // Losgelaten op hetzelfde veld = alleen een klik → selectie behouden
+      if (!target || source === target) {
+        netGesleept = true; // negeer de click die hierna kan komen
+        setTimeout(() => { netGesleept = false; }, 50);
+        // Selectie blijft staan
+        return 'snapback';
+      }
+
+      // Echt gesleept naar een ander veld → zet proberen
+      netGesleept = true;
+      setTimeout(() => { netGesleept = false; }, 50);
+
+      geselecteerdVeld = null;
+      wisSelectie();
+      sleepBron = null;
+
+      return probeerZet(source, target, true);
     },
 
     onSnapEnd: () => {
-      // Zorgt dat het bord na slepen altijd de echte FEN toont
       if (board && !wachtendePromotie) {
         board.position(game.fen());
+      }
+      // Na snapback de selectie-highlight opnieuw zetten
+      if (geselecteerdVeld) {
+        markeerSelectie(geselecteerdVeld);
+        markeerMogelijkeZetten(geselecteerdVeld);
       }
     }
   });
 
-  // Klik-zetten: chessboard.js v1 heeft géén onSquareClick.
-  // We gebruiken event-delegatie op #myBoard (blijft werken na position-updates).
+  // Klik op leeg veld / doelveld (chessboard.js v1 heeft geen onSquareClick)
   koppelKlikHandlers();
 
   window.addEventListener('resize', board.resize);
@@ -428,24 +452,24 @@ function koppelKlikHandlers() {
   const boardEl = document.getElementById('myBoard');
   if (!boardEl) return;
 
-  // Voorkom dubbele listeners bij herstart van het bord
   boardEl.removeEventListener('click', onBoardClick);
   boardEl.addEventListener('click', onBoardClick);
 }
 
 function onBoardClick(e) {
-  // Zoek het dichtstbijzijnde veld (werkt ook als je op een stuk-img klikt)
+  // Na een sleep-actie negeren we de klik die mouseup nog kan genereren
+  if (netGesleept) return;
+
   const squareEl = e.target.closest('.square-55d63');
   if (!squareEl || !document.getElementById('myBoard').contains(squareEl)) {
     return;
   }
 
-  // classList bevat o.a. "square-55d63" en "square-e4"
   const squareClass = Array.from(squareEl.classList)
     .find(c => /^square-[a-h][1-8]$/.test(c));
 
   if (!squareClass) return;
-  const square = squareClass.replace('square-', ''); // bijv. "e4"
+  const square = squareClass.replace('square-', '');
 
   handleSquareClick(square);
 }
@@ -464,6 +488,7 @@ function handleSquareClick(square) {
   const mijnKleurLetter = mijnKleur === 'white' ? 'w' : 'b';
 
   // Nog niets geselecteerd → eigen stuk selecteren
+  // (meestal al gedaan in onDragStart; dit vangt edge-cases op)
   if (!geselecteerdVeld) {
     if (piece && piece.color === mijnKleurLetter) {
       geselecteerdVeld = square;
