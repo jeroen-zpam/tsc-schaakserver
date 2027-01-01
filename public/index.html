@@ -152,6 +152,24 @@
     li:last-child { border-bottom: 0; }
     li button { flex-shrink: 0; }
 
+    #online-list li {
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    #online-list .jij {
+      font-weight: 700;
+      color: var(--tsc-rust);
+    }
+    #online-list .status-punt {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--tsc-green);
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+
     .klok-balk {
       display: flex;
       justify-content: space-between;
@@ -385,6 +403,11 @@
     <h3>Openstaande borden:</h3>
     <ul id="games-list">
       <li>Laden...</li>
+    </ul>
+
+    <h3>Online (<span id="online-aantal">0</span>)</h3>
+    <ul id="online-list">
+      <li>Nog niemand online</li>
     </ul>
   </div>
 
