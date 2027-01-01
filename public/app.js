@@ -371,6 +371,7 @@ socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
   );
 
   startBord();
+  updateZettenlijst();
 });
 
 // PARTIJ START
@@ -706,7 +707,40 @@ function stuurZet(move) {
     roomId: huidigeRoom,
     move
   });
+  updateZettenlijst();
   controleerSpelEinde();
+}
+
+// Zettenlijst onder het bord (SAN, genummerd)
+function updateZettenlijst() {
+  const el = document.getElementById('zetten-lijst');
+  if (!el) return;
+
+  const history = game.history(); // ['e4', 'e5', 'Nf3', ...]
+
+  if (history.length === 0) {
+    el.innerHTML = '<span class="zetten-leeg">Nog geen zetten</span>';
+    return;
+  }
+
+  let html = '';
+  for (let i = 0; i < history.length; i += 2) {
+    const nr = Math.floor(i / 2) + 1;
+    const wit = history[i] || '';
+    const zwart = history[i + 1] || '';
+    const witLaatste = i === history.length - 1;
+    const zwartLaatste = i + 1 === history.length - 1;
+
+    html +=
+      `<div class="zetten-rij">` +
+      `<span class="zetten-nr">${nr}.</span>` +
+      `<span class="zetten-wit${witLaatste ? ' zetten-laatste' : ''}">${wit}</span>` +
+      `<span class="zetten-zwart${zwartLaatste ? ' zetten-laatste' : ''}">${zwart}</span>` +
+      `</div>`;
+  }
+
+  el.innerHTML = html;
+  el.scrollTop = el.scrollHeight;
 }
 
 // ===== Promotie =====
@@ -786,6 +820,7 @@ socket.on('move', (move) => {
 
   if (result && board) {
     board.position(game.fen());
+    updateZettenlijst();
     controleerSpelEinde();
   }
 });
@@ -878,6 +913,8 @@ socket.on('returnedToLobby', () => {
 
   document.getElementById('einde-melding').style.display = 'none';
   document.getElementById('remise-melding').style.display = 'none';
+
+  updateZettenlijst();
 
   document.getElementById('knop-lobby').disabled = true;
   document.getElementById('knop-remise').disabled = true;
