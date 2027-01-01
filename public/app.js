@@ -106,8 +106,9 @@ socket.on('loginSuccess', (naam) => {
 
   wisMelding();
 
-  // Vraag actuele online-lijst op (vangt gemiste broadcasts op)
+  // Vraag actuele online-lijst + chatgeschiedenis op
   socket.emit('getOnline');
+  socket.emit('getChat');
 });
 
 // VERBINDING
@@ -195,6 +196,88 @@ socket.on('onlineUpdate', (namen) => {
     list.appendChild(li);
   }
 });
+
+// ===== LOBBY-CHAT =====
+function escapeHtml(tekst) {
+  return String(tekst)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatChatTijd(ts) {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function voegChatBerichtToe(bericht, scroll = true) {
+  const box = document.getElementById('chat-berichten');
+  if (!box) return;
+
+  const isEigen =
+    String(bericht.naam).trim().toLowerCase() ===
+    String(mijnNaam).trim().toLowerCase();
+
+  const p = document.createElement('p');
+  p.className = 'chat-regel' + (isEigen ? ' eigen' : '');
+  p.innerHTML =
+    `<span class="chat-tijd">${formatChatTijd(bericht.tijd)}</span>` +
+    `<span class="chat-naam">${escapeHtml(bericht.naam)}:</span> ` +
+    escapeHtml(bericht.tekst);
+
+  box.appendChild(p);
+
+  if (scroll) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function verstuurChat() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+
+  const tekst = input.value.trim();
+  if (!tekst) return;
+
+  if (!socket.connected || !mijnNaam) {
+    melding('Je bent niet verbonden.');
+    return;
+  }
+
+  socket.emit('lobbyChat', tekst);
+  input.value = '';
+  input.focus();
+}
+
+socket.on('lobbyChat', (bericht) => {
+  voegChatBerichtToe(bericht, true);
+});
+
+socket.on('chatHistory', (berichten) => {
+  const box = document.getElementById('chat-berichten');
+  if (!box) return;
+
+  box.innerHTML = '';
+  for (const b of berichten) {
+    voegChatBerichtToe(b, false);
+  }
+  box.scrollTop = box.scrollHeight;
+});
+
+// Enter = versturen (script staat onderaan de pagina, DOM is al klaar)
+(function koppelChatInput() {
+  const input = document.getElementById('chat-input');
+  if (!input) return;
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      verstuurChat();
+    }
+  });
+})();
 
 // NIEUW POTJE
 function maakPotje() {
