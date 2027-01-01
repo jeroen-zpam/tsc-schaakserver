@@ -170,6 +170,57 @@
       vertical-align: middle;
     }
 
+    /* Lobby-chat */
+    .chat-box {
+      margin-top: 8px;
+      border: 1px solid var(--tsc-line);
+      border-radius: 10px;
+      background: #fffefa;
+      overflow: hidden;
+    }
+    #chat-berichten {
+      height: 220px;
+      overflow-y: auto;
+      padding: 12px 14px;
+      font-family: Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .chat-regel {
+      margin: 0 0 8px;
+      word-wrap: break-word;
+    }
+    .chat-regel .chat-tijd {
+      color: var(--tsc-muted);
+      font-size: 11px;
+      margin-right: 6px;
+    }
+    .chat-regel .chat-naam {
+      font-weight: 700;
+      color: var(--tsc-brown);
+      margin-right: 4px;
+    }
+    .chat-regel.eigen .chat-naam {
+      color: var(--tsc-rust);
+    }
+    .chat-invoer {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--tsc-line);
+      background: #f7edd9;
+    }
+    .chat-invoer input {
+      flex: 1;
+      margin: 0;
+      padding: 10px 12px;
+    }
+    .chat-invoer button {
+      margin: 0;
+      flex-shrink: 0;
+      padding: 10px 16px;
+    }
+
     .klok-balk {
       display: flex;
       justify-content: space-between;
@@ -409,6 +460,20 @@
     <ul id="online-list">
       <li>Nog niemand online</li>
     </ul>
+
+    <h3>Lobby-chat</h3>
+    <div class="chat-box">
+      <div id="chat-berichten"></div>
+      <div class="chat-invoer">
+        <input type="text" id="chat-input"
+          placeholder="Bericht aan de lobby..."
+          maxlength="300"
+          autocomplete="off">
+        <button type="button" id="chat-verstuur" onclick="verstuurChat()">
+          Stuur
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- SCHAAKBORD -->
