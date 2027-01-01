@@ -401,19 +401,24 @@ socket.on('lobbyUpdate', (games) => {
     const button = document.createElement('button');
     button.innerText = 'Meespelen';
 
-    button.onclick = () => {
-      const eigenBord =
-        String(info.wit).trim().toLowerCase() ===
-        String(mijnNaam).trim().toLowerCase();
+button.onclick = () => {
+  alert('KNOP WERKT. Bord: ' + id);
 
-      if (eigenBord) {
-        melding('Je kunt niet tegen jezelf spelen. Log in met een ander account om mee te spelen.');
-        return;
-      }
+  alert('Jouw naam: ' + mijnNaam);
+  alert('Naam eigenaar: ' + info.wit);
 
-      doeMee(id);
-    };
+  if (
+    String(info.wit).trim().toLowerCase() ===
+    String(mijnNaam).trim().toLowerCase()
+  ) {
+    alert('DIT IS JE EIGEN BORD. Je kunt niet tegen jezelf spelen.');
+    return;
+  }
 
+  alert('Andere speler. We proberen verbinding te maken.');
+
+  doeMee(id);
+};
     li.appendChild(span);
     li.appendChild(button);
     list.appendChild(li);
