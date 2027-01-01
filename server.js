@@ -310,9 +310,9 @@ socket.on('joinGame', (roomId) => {
       'Dit bord is niet meer beschikbaar.');
   }
 
-  if (g.wit === socket.playerName) {
+  if (g.wit.trim().toLowerCase() === socket.playerName.trim().toLowerCase()) {
     return socket.emit('joinGameError',
-      'Je kunt niet tegen jezelf spelen.');
+      'Je kunt niet tegen jezelf spelen. Log in met een ander account om mee te spelen.');
   }
 
   g.zwart = socket.playerName;
