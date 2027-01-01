@@ -105,6 +105,9 @@ socket.on('loginSuccess', (naam) => {
   document.getElementById('speler-naam').innerText = naam;
 
   wisMelding();
+
+  // Vraag actuele online-lijst op (vangt gemiste broadcasts op)
+  socket.emit('getOnline');
 });
 
 // VERBINDING
