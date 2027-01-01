@@ -387,6 +387,7 @@ socket.on('connect_error', () => {
 });
 
 // LOBBY
+
 socket.on('lobbyUpdate', (games) => {
   const list = document.getElementById('games-list');
   list.innerHTML = '';
@@ -395,19 +396,26 @@ socket.on('lobbyUpdate', (games) => {
     const li = document.createElement('li');
 
     const span = document.createElement('span');
-    span.innerText =
-      `${info.wit} (${info.tempoLabel})`;
+    span.innerText = `${info.wit} (${info.tempoLabel})`;
 
     const button = document.createElement('button');
     button.innerText = 'Meespelen';
 
     button.onclick = () => {
+      const eigenBord =
+        String(info.wit).trim().toLowerCase() ===
+        String(mijnNaam).trim().toLowerCase();
+
+      if (eigenBord) {
+        melding('Je kunt niet tegen jezelf spelen. Log in met een ander account om mee te spelen.');
+        return;
+      }
+
       doeMee(id);
     };
 
     li.appendChild(span);
     li.appendChild(button);
-
     list.appendChild(li);
   }
 
