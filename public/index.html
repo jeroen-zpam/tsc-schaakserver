@@ -30,21 +30,20 @@
       color: var(--tsc-ink);
       max-width: 760px;
       margin: 0 auto;
-      padding: 28px 18px 48px;
+      padding: 20px 18px 48px;
       min-height: 100vh;
-      background:
-        radial-gradient(ellipse at 50% -10%, rgba(215,166,75,.22), transparent 48%),
-        linear-gradient(180deg, #f3e4c8 0%, #fbf7ef 300px, #f7f1e7 100%);
+      /* Zelfde egale crème als twelloseschaakclub.nl — gradient alleen in het logo */
+      background: #f7f3d0;
     }
 
     .club-header {
       width: 100%;
       margin: 0 auto 22px;
-      padding: 14px;
-      border: 1px solid rgba(123, 67, 25, .18);
-      border-radius: 16px;
-      background: linear-gradient(135deg, #fffdf6, #f5e5c7);
-      box-shadow: var(--tsc-shadow);
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
       text-align: center;
     }
     .club-header img {
@@ -54,9 +53,11 @@
       max-height: 150px;
       object-fit: contain;
       margin: 0 auto;
+      /* Logo heeft zelf de bruin/goud-gradient (zoals op de clubsite) */
+      border-radius: 4px;
     }
     .club-header p {
-      margin: 8px 0 0;
+      margin: 10px 0 0;
       color: var(--tsc-brown);
       font: 600 11px/1.4 Arial, sans-serif;
       letter-spacing: .22em;
@@ -435,7 +436,7 @@
 
     @media (max-width: 520px) {
       body { padding: 14px 10px 30px; }
-      .club-header { padding: 9px; margin-bottom: 14px; border-radius: 11px; }
+      .club-header { margin-bottom: 14px; }
       .club-header img { max-height: 105px; }
       .kaart { padding: 17px 14px; border-radius: 12px; }
       li { align-items: flex-start; }
