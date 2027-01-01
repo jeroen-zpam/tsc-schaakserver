@@ -1,0 +1,747 @@
+const socket = io();
+
+let isRegistreren = false;
+let board = null;
+let game = new Chess();
+
+let huidigeRoom = null;
+let mijnKleur = 'white';
+let mijnNaam = '';
+let witSpeler = '';
+let zwartSpeler = '';
+
+let spelAfgelopen = false;
+let partijGestart = false;
+let remiseAangeboden = false;
+
+// Klik-zetten & promotie
+let geselecteerdVeld = null;
+let wachtendePromotie = null; // { source, target } zolang de dialoog open is
+
+// MELDINGEN
+function melding(tekst) {
+  const el = document.getElementById('melding');
+  el.innerText = tekst;
+  el.className = 'fout';
+  el.style.display = 'block';
+}
+
+function wisMelding() {
+  const el = document.getElementById('melding');
+  el.innerText = '';
+  el.className = '';
+  el.style.display = 'none';
+}
+
+// INLOGGEN EN REGISTREREN
+function wisselModus() {
+  isRegistreren = !isRegistreren;
+
+  document.getElementById('auth-fout').innerText = '';
+
+  document.getElementById('registratie-veld').style.display =
+    isRegistreren ? 'block' : 'none';
+
+  document.getElementById('auth-titel').innerText =
+    isRegistreren ? 'Account aanmaken' :
+    'Twellose Schaakclub - Inloggen';
+
+  document.getElementById('actie-knop').innerText =
+    isRegistreren ? 'Registreren' : 'Inloggen';
+
+  document.getElementById('wissel-tekst').innerText =
+    isRegistreren ? 'Al een account?' : 'Nog geen account?';
+
+  document.getElementById('wissel-knop').innerText =
+    isRegistreren ? 'Log hier in' :
+    'Registreer met clubcode';
+}
+
+function verstuurAuth() {
+  const naam = document.getElementById('input-naam').value.trim();
+  const wachtwoord =
+    document.getElementById('input-wachtwoord').value;
+
+  if (!naam || !wachtwoord) {
+    document.getElementById('auth-fout').innerText =
+      'Vul je naam en wachtwoord in.';
+    return;
+  }
+
+  if (!socket.connected) {
+    document.getElementById('auth-fout').innerText =
+      'Geen verbinding met de server.';
+    return;
+  }
+
+  if (isRegistreren) {
+    const clubcode =
+      document.getElementById('input-clubcode').value;
+
+    socket.emit('register', {
+      naam,
+      wachtwoord,
+      clubcode
+    });
+  } else {
+    socket.emit('login', {
+      naam,
+      wachtwoord
+    });
+  }
+}
+
+socket.on('authError', (msg) => {
+  document.getElementById('auth-fout').innerText = msg;
+});
+
+socket.on('loginSuccess', (naam) => {
+  mijnNaam = naam;
+
+  document.getElementById('auth-scherm').style.display = 'none';
+  document.getElementById('lobby-scherm').style.display = 'block';
+  document.getElementById('speler-naam').innerText = naam;
+
+  wisMelding();
+});
+
+// VERBINDING
+socket.on('connect_error', () => {
+  melding('Verbinding met de schaakserver mislukt.');
+});
+
+// LOBBY
+socket.on('lobbyUpdate', (games) => {
+  const list = document.getElementById('games-list');
+  list.innerHTML = '';
+
+  for (const [id, info] of Object.entries(games)) {
+    const li = document.createElement('li');
+
+    const span = document.createElement('span');
+    span.innerText = `${info.wit} (${info.tempoLabel})`;
+
+    const button = document.createElement('button');
+    button.innerText = 'Meespelen';
+
+    button.onclick = () => {
+      const eigenBord =
+        String(info.wit).trim().toLowerCase() ===
+        String(mijnNaam).trim().toLowerCase();
+
+      if (eigenBord) {
+        const el = document.getElementById('melding');
+
+        el.innerText =
+          'Je kunt niet tegen jezelf spelen. ' +
+          'Log in met een ander account om mee te spelen.';
+
+        el.className = 'fout';
+        el.style.display = 'block';
+
+        return;
+      }
+
+      wisMelding();
+      doeMee(id);
+    };
+
+    li.appendChild(span);
+    li.appendChild(button);
+    list.appendChild(li);
+  }
+
+  if (Object.keys(games).length === 0) {
+    list.innerHTML =
+      '<li>Geen openstaande potjes. Start er zelf een!</li>';
+  }
+});
+
+// NIEUW POTJE
+function maakPotje() {
+  if (!socket.connected) {
+    melding('Geen verbinding met de server.');
+    return;
+  }
+
+  const [min, inc] =
+    document.getElementById('tempo-keuze')
+      .value.split(',').map(Number);
+
+  wisMelding();
+
+  socket.emit('createGame', {
+    minutes: min,
+    increment: inc
+  });
+}
+
+// MEESPELEN
+function doeMee(roomId) {
+  if (!socket.connected) {
+    melding('Geen verbinding met de schaakserver.');
+    return;
+  }
+
+  if (!mijnNaam) {
+    melding('Je bent niet ingelogd.');
+    return;
+  }
+
+  wisMelding();
+
+  socket.emit('joinGame', roomId);
+}
+
+socket.on('joinGameError', (msg) => {
+  melding(msg);
+});
+
+socket.on('createGameError', (msg) => {
+  melding(msg);
+});
+
+// PARTIJ OPENEN
+socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
+  huidigeRoom = roomId;
+  mijnKleur = color;
+
+  spelAfgelopen = false;
+  partijGestart = !!gameInfo.started;
+  remiseAangeboden = false;
+  geselecteerdVeld = null;
+  wachtendePromotie = null;
+  verbergPromotieDialog();
+
+  game.reset();
+
+  witSpeler = gameInfo.wit || '';
+  zwartSpeler = gameInfo.zwart || '';
+
+  document.getElementById('lobby-scherm').style.display = 'none';
+  document.getElementById('game-scherm').style.display = 'block';
+
+  document.getElementById('naam-onder').innerText = mijnNaam;
+
+  document.getElementById('naam-boven').innerText =
+    mijnKleur === 'white'
+      ? (gameInfo.zwart || 'Tegenstander')
+      : (gameInfo.wit || 'Tegenstander');
+
+  document.getElementById('status-tekst').innerText =
+    partijGestart
+      ? 'Partij bezig'
+      : 'Wachten op tegenstander...';
+
+  document.getElementById('einde-melding').style.display = 'none';
+  document.getElementById('remise-melding').style.display = 'none';
+
+  document.getElementById('knop-remise').disabled = !partijGestart;
+  document.getElementById('knop-opgeven').disabled = !partijGestart;
+
+  // Terug naar de lobby mag als de partij nog niet gestart is.
+  document.getElementById('knop-lobby').disabled = partijGestart;
+
+  updateKlokWeergave(
+    gameInfo.whiteTime,
+    gameInfo.blackTime,
+    gameInfo.hasClock
+  );
+
+  startBord();
+});
+
+// PARTIJ START
+socket.on('startGame', (info) => {
+  witSpeler = info.wit;
+  zwartSpeler = info.zwart;
+
+  partijGestart = true;
+
+  document.getElementById('status-tekst').innerText =
+    `Partij bezig (${info.tempoLabel})`;
+
+  document.getElementById('naam-boven').innerText =
+    mijnKleur === 'white' ? info.zwart : info.wit;
+
+  document.getElementById('knop-remise').disabled = false;
+  document.getElementById('knop-opgeven').disabled = false;
+
+  // Tijdens de actieve partij is teruggaan geblokkeerd.
+  document.getElementById('knop-lobby').disabled = true;
+});
+
+// KLOK
+socket.on('clockUpdate', ({ whiteTime, blackTime }) => {
+  updateKlokWeergave(whiteTime, blackTime, true);
+});
+
+function updateKlokWeergave(wSec, bSec, hasClock) {
+  if (!hasClock) {
+    document.getElementById('klok-boven').innerText = 'Geen klok';
+    document.getElementById('klok-onder').innerText = 'Geen klok';
+    return;
+  }
+
+  const mijnTijd =
+    mijnKleur === 'white' ? wSec : bSec;
+
+  const tegenTijd =
+    mijnKleur === 'white' ? bSec : wSec;
+
+  document.getElementById('klok-onder').innerText =
+    formatTijd(mijnTijd);
+
+  document.getElementById('klok-boven').innerText =
+    formatTijd(tegenTijd);
+}
+
+function formatTijd(sec) {
+  sec = Math.max(0, Number(sec) || 0);
+
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+// OPGEVEN
+function geefOp() {
+  if (spelAfgelopen || !partijGestart) return;
+
+  if (confirm('Weet je zeker dat je wilt opgeven?')) {
+    socket.emit('resign', huidigeRoom);
+  }
+}
+
+// REMISE AANBIEDEN
+function biedRemise() {
+  if (spelAfgelopen || !partijGestart || remiseAangeboden) return;
+
+  socket.emit('offerDraw', huidigeRoom);
+
+  remiseAangeboden = true;
+
+  const knop = document.getElementById('knop-remise');
+  knop.innerText = 'Remise aangeboden...';
+  knop.disabled = true;
+}
+
+// REMISE ONTVANGEN
+socket.on('drawOffered', (aanbieder) => {
+  if (spelAfgelopen) return;
+
+  document.getElementById('remise-aanbieder').innerText = aanbieder;
+  document.getElementById('remise-melding').style.display = 'block';
+});
+
+// REMISE BEANTWOORDEN
+function beantwoordRemise(geaccepteerd) {
+  document.getElementById('remise-melding').style.display = 'none';
+
+  if (geaccepteerd) {
+    socket.emit('acceptDraw', huidigeRoom);
+  } else {
+    socket.emit('declineDraw', huidigeRoom);
+  }
+}
+
+socket.on('drawDeclined', () => {
+  alert('Je tegenstander heeft het remise-aanbod afgewezen.');
+
+  remiseAangeboden = false;
+
+  const knop = document.getElementById('knop-remise');
+  knop.innerText = 'Remise aanbieden';
+  knop.disabled = spelAfgelopen;
+});
+
+// ===== SCHAAKBORD =====
+function startBord() {
+  if (board) {
+    board.destroy();
+    board = null;
+  }
+
+  document.getElementById('myBoard').innerHTML = '';
+  geselecteerdVeld = null;
+  wachtendePromotie = null;
+  wisSelectie();
+  verbergPromotieDialog();
+
+  board = Chessboard('myBoard', {
+    draggable: true,
+    orientation: mijnKleur,
+    position: 'start',
+
+    pieceTheme:
+      'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
+
+    onDragStart: (source, piece) => {
+      if (spelAfgelopen || !partijGestart || wachtendePromotie) {
+        return false;
+      }
+
+      if (
+        (game.turn() === 'w' && mijnKleur !== 'white') ||
+        (game.turn() === 'b' && mijnKleur !== 'black')
+      ) {
+        return false;
+      }
+
+      // Alleen eigen stukken slepen
+      if (
+        (mijnKleur === 'white' && piece.search(/^b/) !== -1) ||
+        (mijnKleur === 'black' && piece.search(/^w/) !== -1)
+      ) {
+        return false;
+      }
+
+      // Bij slepen de klik-selectie wissen
+      geselecteerdVeld = null;
+      wisSelectie();
+      return true;
+    },
+
+    onDrop: (source, target) => {
+      // Bij promotie: stuk terugzetten en dialoog tonen
+      const result = probeerZet(source, target, true);
+      return result;
+    },
+
+    onSnapEnd: () => {
+      // Zorgt dat het bord na slepen altijd de echte FEN toont
+      if (board && !wachtendePromotie) {
+        board.position(game.fen());
+      }
+    },
+
+    onSquareClick: (square) => {
+      if (spelAfgelopen || !partijGestart || wachtendePromotie) return;
+
+      if (
+        (game.turn() === 'w' && mijnKleur !== 'white') ||
+        (game.turn() === 'b' && mijnKleur !== 'black')
+      ) {
+        return;
+      }
+
+      const piece = game.get(square);
+      const mijnKleurLetter = mijnKleur === 'white' ? 'w' : 'b';
+
+      // Nog niets geselecteerd → eigen stuk selecteren
+      if (!geselecteerdVeld) {
+        if (piece && piece.color === mijnKleurLetter) {
+          geselecteerdVeld = square;
+          markeerSelectie(square);
+          markeerMogelijkeZetten(square);
+        }
+        return;
+      }
+
+      // Zelfde veld opnieuw → deselecteren
+      if (geselecteerdVeld === square) {
+        geselecteerdVeld = null;
+        wisSelectie();
+        return;
+      }
+
+      // Ander eigen stuk → selectie wisselen
+      if (piece && piece.color === mijnKleurLetter) {
+        geselecteerdVeld = square;
+        markeerSelectie(square);
+        markeerMogelijkeZetten(square);
+        return;
+      }
+
+      // Doelveld → zet proberen
+      const source = geselecteerdVeld;
+      geselecteerdVeld = null;
+      wisSelectie();
+      probeerZet(source, square, false);
+    }
+  });
+
+  window.addEventListener('resize', board.resize);
+}
+
+/**
+ * Probeert een zet.
+ * @param {string} source
+ * @param {string} target
+ * @param {boolean} fromDrag - true als de zet via slepen komt
+ * @returns {'snapback'|undefined} voor onDrop
+ */
+function probeerZet(source, target, fromDrag) {
+  if (spelAfgelopen || !partijGestart || wachtendePromotie) {
+    return 'snapback';
+  }
+
+  if (
+    (game.turn() === 'w' && mijnKleur !== 'white') ||
+    (game.turn() === 'b' && mijnKleur !== 'black')
+  ) {
+    return 'snapback';
+  }
+
+  const piece = game.get(source);
+  const isPromotie =
+    piece &&
+    piece.type === 'p' &&
+    ((piece.color === 'w' && target[1] === '8') ||
+     (piece.color === 'b' && target[1] === '1'));
+
+  if (isPromotie) {
+    // Eerst controleren of de zet legaal is (tijdelijk met dame)
+    const test = game.move({ from: source, to: target, promotion: 'q' });
+    if (test === null) return 'snapback';
+
+    // Zet terugdraaien; we wachten op de keuze van de speler
+    game.undo();
+
+    wachtendePromotie = { source, target };
+
+    // Bord terugzetten naar de situatie vóór de zet
+    // (bij slepen zorgt 'snapback' ervoor dat het stuk terugkomt)
+    if (board) {
+      board.position(game.fen());
+    }
+
+    toonPromotieDialog();
+
+    // Bij slepen: snapback zodat het stuk netjes terug gaat
+    // tot de speler een promotiestuk kiest.
+    return fromDrag ? 'snapback' : undefined;
+  }
+
+  // Gewone (niet-promotie) zet
+  const move = game.move({ from: source, to: target });
+  if (move === null) return 'snapback';
+
+  if (board) {
+    board.position(game.fen());
+  }
+
+  stuurZet(move);
+  return undefined;
+}
+
+function stuurZet(move) {
+  socket.emit('move', {
+    roomId: huidigeRoom,
+    move
+  });
+  controleerSpelEinde();
+}
+
+// ===== Promotie =====
+function toonPromotieDialog() {
+  document.getElementById('promotie-dialog').classList.add('open');
+}
+
+function verbergPromotieDialog() {
+  document.getElementById('promotie-dialog').classList.remove('open');
+}
+
+document.querySelectorAll('#promotie-dialog .promotie-knop').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!wachtendePromotie) return;
+
+    const { source, target } = wachtendePromotie;
+    const promotion = btn.dataset.piece; // q, r, b of n
+
+    const move = game.move({
+      from: source,
+      to: target,
+      promotion
+    });
+
+    wachtendePromotie = null;
+    verbergPromotieDialog();
+    wisSelectie();
+    geselecteerdVeld = null;
+
+    if (move === null) {
+      if (board) board.position(game.fen());
+      return;
+    }
+
+    if (board) board.position(game.fen());
+    stuurZet(move);
+  });
+});
+
+// ===== Visuele hulp =====
+function markeerSelectie(square) {
+  wisSelectie();
+  const el = document.querySelector(`.square-${square}`);
+  if (el) el.classList.add('highlight-select');
+}
+
+function markeerMogelijkeZetten(square) {
+  const moves = game.moves({ square, verbose: true });
+  moves.forEach(m => {
+    const el = document.querySelector(`.square-${m.to}`);
+    if (el) el.classList.add('highlight-move');
+  });
+}
+
+function wisSelectie() {
+  document.querySelectorAll('.highlight-select, .highlight-move')
+    .forEach(el => {
+      el.classList.remove('highlight-select');
+      el.classList.remove('highlight-move');
+    });
+}
+
+// Zetten van de tegenstander
+socket.on('move', (move) => {
+  if (spelAfgelopen) return;
+
+  // Als we midden in een eigen promotiekeuze zaten, die afbreken
+  if (wachtendePromotie) {
+    wachtendePromotie = null;
+    verbergPromotieDialog();
+  }
+
+  geselecteerdVeld = null;
+  wisSelectie();
+
+  const result = game.move(move);
+
+  if (result && board) {
+    board.position(game.fen());
+    controleerSpelEinde();
+  }
+});
+
+// PARTIJEINDE CONTROLEREN
+function controleerSpelEinde() {
+  if (spelAfgelopen || !partijGestart) return;
+
+  if (game.in_checkmate()) {
+    socket.emit('finishGame', {
+      roomId: huidigeRoom,
+      reden: 'Schaakmat!'
+    });
+  } else if (game.in_draw()) {
+    socket.emit('finishGame', {
+      roomId: huidigeRoom,
+      reden: 'Remise!'
+    });
+  }
+}
+
+// PARTIJ AFGELOPEN
+socket.on('gameOver', (reden) => {
+  if (spelAfgelopen) return;
+
+  spelAfgelopen = true;
+  wachtendePromotie = null;
+  geselecteerdVeld = null;
+  verbergPromotieDialog();
+  wisSelectie();
+
+  document.getElementById('status-tekst').innerText = reden;
+
+  document.getElementById('remise-melding').style.display = 'none';
+  document.getElementById('einde-melding').style.display = 'block';
+
+  document.getElementById('knop-remise').disabled = true;
+  document.getElementById('knop-opgeven').disabled = true;
+
+  // Na afloop mag terug naar de lobby.
+  document.getElementById('knop-lobby').disabled = false;
+
+  alert(reden);
+});
+
+// TERUG NAAR DE LOBBY
+function terugNaarLobby() {
+  if (!huidigeRoom) return;
+
+  if (partijGestart && !spelAfgelopen) {
+    melding('Je kunt tijdens een actieve partij niet terug naar de lobby.');
+    return;
+  }
+
+  socket.emit('returnToLobby', huidigeRoom);
+}
+
+socket.on('returnToLobbyError', (msg) => {
+  melding(msg);
+});
+
+// TERUGKEER BEVESTIGD
+socket.on('returnedToLobby', () => {
+  if (board) {
+    board.destroy();
+    board = null;
+  }
+
+  document.getElementById('myBoard').innerHTML = '';
+
+  game.reset();
+
+  huidigeRoom = null;
+  spelAfgelopen = false;
+  partijGestart = false;
+  remiseAangeboden = false;
+  geselecteerdVeld = null;
+  wachtendePromotie = null;
+  verbergPromotieDialog();
+  wisSelectie();
+
+  witSpeler = '';
+  zwartSpeler = '';
+
+  document.getElementById('game-scherm').style.display = 'none';
+  document.getElementById('lobby-scherm').style.display = 'block';
+
+  document.getElementById('status-tekst').innerText =
+    'Wachten op tegenstander...';
+
+  document.getElementById('einde-melding').style.display = 'none';
+  document.getElementById('remise-melding').style.display = 'none';
+
+  document.getElementById('knop-lobby').disabled = true;
+  document.getElementById('knop-remise').disabled = true;
+  document.getElementById('knop-opgeven').disabled = true;
+
+  document.getElementById('knop-remise').innerText =
+    'Remise aanbieden';
+
+  document.getElementById('klok-boven').innerText = '--:--';
+  document.getElementById('klok-onder').innerText = '--:--';
+
+  wisMelding();
+
+  // BELANGRIJK:
+  // We loggen niet uit.
+  // We verbreken de socketverbinding niet.
+  // De speler blijft ingelogd.
+});
+
+// PGN DOWNLOADEN
+function downloadPGN() {
+  game.header(
+    'Event', 'Twellose Schaakclub Online',
+    'White', witSpeler || 'Wit',
+    'Black', zwartSpeler || 'Zwart'
+  );
+
+  const blob = new Blob([game.pgn()], {
+    type: 'text/plain'
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+
+  a.href = url;
+  a.download =
+    `TSC-partij-${new Date().toISOString().slice(0,10)}.pgn`;
+
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
