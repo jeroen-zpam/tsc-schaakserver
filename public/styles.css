@@ -160,6 +160,68 @@ li button { flex-shrink: 0; }
   vertical-align: middle;
 }
 
+
+#online-list li.klikbaar {
+  cursor: pointer;
+  transition: background .12s;
+}
+#online-list li.klikbaar:hover {
+  background: #f7edd9;
+}
+#online-list li.geselecteerd {
+  background: #fff2cf;
+  border-radius: 6px;
+}
+#online-list .pm-knop {
+  margin-left: auto;
+  background: none !important;
+  border: 0 !important;
+  color: var(--tsc-rust) !important;
+  font-size: 16px;
+  padding: 2px 6px !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  line-height: 1;
+}
+#online-list li.klikbaar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chat-hint {
+  margin: 0 0 6px;
+  font: 13px/1.4 Arial, sans-serif;
+  color: var(--tsc-muted);
+}
+
+.prive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #fff2cf;
+  border-bottom: 1px solid #e8c66f;
+  font: 13px/1.4 Arial, sans-serif;
+  color: #28190d;
+}
+.prive-banner strong {
+  color: var(--tsc-rust);
+}
+
+.chat-regel.prive {
+  background: #fff8e0;
+  border-left: 3px solid var(--tsc-gold);
+  padding: 4px 8px;
+  border-radius: 0 6px 6px 0;
+  margin-left: -4px;
+}
+.chat-regel.prive .chat-naam {
+  color: #8a5a10;
+}
+
+
 /* Lobby-chat */
 .chat-box {
   margin-top: 8px;
