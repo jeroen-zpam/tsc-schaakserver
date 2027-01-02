@@ -1,5 +1,39 @@
 const socket = io();
 
+// Keep-alive: elke 5 seconden een seintje naar de server
+const KEEP_ALIVE_MS = 5000;
+let keepAliveTimer = null;
+
+function startKeepAlive() {
+  stopKeepAlive();
+  keepAliveTimer = setInterval(() => {
+    if (socket.connected) {
+      socket.emit('keepAlive', { t: Date.now() });
+    }
+  }, KEEP_ALIVE_MS);
+}
+
+function stopKeepAlive() {
+  if (keepAliveTimer) {
+    clearInterval(keepAliveTimer);
+    keepAliveTimer = null;
+  }
+}
+
+socket.on('connect', () => {
+  startKeepAlive();
+});
+
+socket.on('disconnect', () => {
+  stopKeepAlive();
+});
+
+// Direct starten als de socket al connected is
+if (socket.connected) {
+  startKeepAlive();
+}
+
+
 let isRegistreren = false;
 let board = null;
 let game = new Chess();
@@ -266,6 +300,8 @@ function voegChatBerichtToe(bericht, scroll = true) {
     } else {
       label = `Privé van ${escapeHtml(van)}:`;
     }
+  } else if (isEigen) {
+    label = `${escapeHtml(van)} (jij):`;
   } else {
     label = `${escapeHtml(van)}:`;
   }
