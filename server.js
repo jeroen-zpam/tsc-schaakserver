@@ -66,6 +66,12 @@ function updateOnline() {
   io.emit('onlineUpdate', lijst);
 }
 
+
+// Elke partij opnieuw 50/50 random
+function kiesKleurenVoorHost() {
+  return Math.random() < 0.5;
+}
+
 function findSocketsByName(naam) {
   const doel = String(naam || '').trim().toLowerCase();
   if (!doel) return [];
@@ -508,8 +514,10 @@ socket.on('joinGame', (roomId) => {
       'Je kunt niet tegen jezelf spelen. Log in met een ander account om mee te spelen.');
   }
 
-  // Nu pas: willekeurig wit/zwart verdelen
-  const hostIsWhite = Math.random() < 0.5;
+  // Kleur pas nu: iedere partij opnieuw random (50/50)
+  const hostIsWhite = kiesKleurenVoorHost();
+  const hostColor = hostIsWhite ? 'white' : 'black';
+  const joinerColor = hostIsWhite ? 'black' : 'white';
 
   // Host-sockets opnieuw in de room (na reconnect kan hostSocket verouderd zijn)
   const hostSocks = findSocketsByName(hostNaam);
@@ -535,17 +543,29 @@ socket.on('joinGame', (roomId) => {
 
   socket.join(roomId);
 
-  const joinerColor = hostIsWhite ? 'black' : 'white';
-  const hostColor = hostIsWhite ? 'white' : 'black';
+  console.log(
+    'Kleurverdeling', roomId,
+    '| host', hostNaam, '=', hostColor,
+    '| joiner', socket.playerName, '=', joinerColor
+  );
 
-  // Joiner: volledig scherm
+  // Joiner: scherm openen met EXPLICIETE kleur (nooit default wit)
   socket.emit('gameJoined', {
     roomId,
     color: joinerColor,
-    gameInfo: g
+    gameInfo: {
+      wit: g.wit,
+      zwart: g.zwart,
+      started: true,
+      finished: false,
+      hasClock: g.hasClock,
+      tempoLabel: g.tempoLabel,
+      whiteTime: g.whiteTime,
+      blackTime: g.blackTime
+    }
   });
 
-  // Host: kleur + start (expliciet naar host-sockets)
+  // Beide spelers: startGame met hun eigen kleur
   for (const s of hostSocks) {
     s.emit('startGame', {
       wit: g.wit,
@@ -559,7 +579,6 @@ socket.on('joinGame', (roomId) => {
     });
   }
 
-  // Joiner + eventuele toeschouwers in de room
   socket.emit('startGame', {
     wit: g.wit,
     zwart: g.zwart,
