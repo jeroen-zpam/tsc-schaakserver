@@ -69,6 +69,22 @@ function updateOnline() {
   io.emit('onlineUpdate', lijst);
 }
 
+function findSocketsByName(naam) {
+  const doel = String(naam || '').trim().toLowerCase();
+  if (!doel) return [];
+  const hits = [];
+  for (const sock of io.of('/').sockets.values()) {
+    if (
+      sock.playerName &&
+      sock.playerName.trim().toLowerCase() === doel
+    ) {
+      hits.push(sock);
+    }
+  }
+  return hits;
+}
+
+
 // LOBBY OVERZICHT
 function getPublicLobby() {
   const open = {};
@@ -288,6 +304,59 @@ io.on('connection', (socket) => {
     pushChatBericht(bericht);
     io.emit('lobbyChat', bericht);
   });
+
+
+  // Privébericht naar één online lid
+  socket.on('privateChat', ({ naar, tekst } = {}) => {
+    if (!socket.playerName) return;
+
+    const doelNaam = String(naar || '').trim();
+    if (!doelNaam) return;
+
+    if (
+      doelNaam.trim().toLowerCase() ===
+      socket.playerName.trim().toLowerCase()
+    ) {
+      return socket.emit(
+        'privateChatError',
+        'Je kunt geen privébericht naar jezelf sturen.'
+      );
+    }
+
+    const schoon = String(tekst || '')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 300);
+
+    if (!schoon) return;
+
+    const ontvangers = findSocketsByName(doelNaam);
+    if (ontvangers.length === 0) {
+      return socket.emit(
+        'privateChatError',
+        doelNaam + ' is niet (meer) online.'
+      );
+    }
+
+    // Gebruik de echte naam zoals op de socket (juiste schrijfwijze)
+    const echteNaam = ontvangers[0].playerName;
+
+    const bericht = {
+      van: socket.playerName,
+      naar: echteNaam,
+      tekst: schoon,
+      tijd: Date.now(),
+      prive: true
+    };
+
+    // Naar alle sockets van de ontvanger
+    for (const s of ontvangers) {
+      s.emit('privateChat', bericht);
+    }
+    // Bevestiging naar afzender (ook bij meerdere eigen tabs)
+    socket.emit('privateChat', bericht);
+  });
+
 
   // Partij-chat: alleen naar de room (jij + tegenstander)
   socket.on('gameChat', ({ roomId, tekst } = {}) => {
