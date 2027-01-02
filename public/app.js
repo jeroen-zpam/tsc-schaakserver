@@ -1,36 +1,89 @@
-const socket = io();
+const socket = io({
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 5000,
+  // Client volgt de server-heartbeat (Engine.IO ping/pong)
+  timeout: 20000
+});
 
-// Keep-alive: elke 5 seconden een seintje naar de server
-const KEEP_ALIVE_MS = 5000;
-let keepAliveTimer = null;
+// Sessie behouden bij korte verbindingsonderbrekingen
+let opgeslagenLogin = null; // { naam, wachtwoord }
+let wasIngelogd = false;
+let isHerinloggen = false;
 
-function startKeepAlive() {
-  stopKeepAlive();
-  keepAliveTimer = setInterval(() => {
+// Extra app-level ping als backup (proxies / slapende tabs).
+// Gebruikt socket.io "volatile" zodat het de buffer niet vol zet.
+const APP_PING_MS = 15000;
+let appPingTimer = null;
+
+function startAppPing() {
+  stopAppPing();
+  appPingTimer = setInterval(() => {
     if (socket.connected) {
-      socket.emit('keepAlive', { t: Date.now() });
+      // Volatile: mag wegvallen bij slechte verbinding, geen queue
+      socket.volatile.emit('keepAlive', { t: Date.now() });
     }
-  }, KEEP_ALIVE_MS);
+  }, APP_PING_MS);
 }
 
-function stopKeepAlive() {
-  if (keepAliveTimer) {
-    clearInterval(keepAliveTimer);
-    keepAliveTimer = null;
+function stopAppPing() {
+  if (appPingTimer) {
+    clearInterval(appPingTimer);
+    appPingTimer = null;
+  }
+}
+
+function probeerOpnieuwInloggen() {
+  if (!opgeslagenLogin || !wasIngelogd) return;
+  if (!socket.connected) return;
+  if (isHerinloggen) return;
+
+  isHerinloggen = true;
+  socket.emit('login', {
+    naam: opgeslagenLogin.naam,
+    wachtwoord: opgeslagenLogin.wachtwoord
+  });
+}
+
+function herstelVerbinding() {
+  if (!socket.connected) {
+    socket.connect();
+  } else {
+    // Direct verkeer forceren + sessie herstellen
+    socket.volatile.emit('keepAlive', { t: Date.now() });
+    probeerOpnieuwInloggen();
   }
 }
 
 socket.on('connect', () => {
-  startKeepAlive();
+  startAppPing();
+  // Na (re)connect: opnieuw inloggen zodat de server je weer kent
+  probeerOpnieuwInloggen();
 });
 
 socket.on('disconnect', () => {
-  stopKeepAlive();
+  stopAppPing();
+  isHerinloggen = false;
+  if (wasIngelogd) {
+    melding('Verbinding verbroken. Bezig met opnieuw verbinden…');
+  }
 });
 
-// Direct starten als de socket al connected is
+// Tab weer zichtbaar (na slaap / achtergrond): meteen herstellen
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && wasIngelogd) {
+    herstelVerbinding();
+  }
+});
+
+// Online na offline (Wi‑Fi terug)
+window.addEventListener('online', () => {
+  if (wasIngelogd) herstelVerbinding();
+});
+
 if (socket.connected) {
-  startKeepAlive();
+  startAppPing();
 }
 
 
@@ -113,7 +166,10 @@ function verstuurAuth() {
 
   if (isRegistreren) {
     const clubcode =
-      document.getElementById('input-clubcode').value;
+      document.getElementById('input-clubcode').value.trim();
+
+    // Onthouden voor automatische herlogin na reconnect
+    opgeslagenLogin = { naam, wachtwoord };
 
     socket.emit('register', {
       naam,
@@ -121,6 +177,8 @@ function verstuurAuth() {
       clubcode
     });
   } else {
+    opgeslagenLogin = { naam, wachtwoord };
+
     socket.emit('login', {
       naam,
       wachtwoord
@@ -129,19 +187,39 @@ function verstuurAuth() {
 }
 
 socket.on('authError', (msg) => {
+  isHerinloggen = false;
+  if (wasIngelogd && opgeslagenLogin) {
+    // Herlogin mislukt (bijv. wachtwoord gewijzigd) — terug naar inlogscherm
+    wasIngelogd = false;
+    mijnNaam = '';
+    opgeslagenLogin = null;
+    document.getElementById('auth-scherm').style.display = 'block';
+    document.getElementById('lobby-scherm').style.display = 'none';
+    document.getElementById('game-scherm').style.display = 'none';
+    melding(msg || 'Sessie verlopen. Log opnieuw in.');
+  }
   document.getElementById('auth-fout').innerText = msg;
 });
 
 socket.on('loginSuccess', (naam) => {
   mijnNaam = naam;
+  wasIngelogd = true;
+  isHerinloggen = false;
 
-  document.getElementById('auth-scherm').style.display = 'none';
-  document.getElementById('lobby-scherm').style.display = 'block';
-  document.getElementById('speler-naam').innerText = naam;
+  // Bij herlogin na reconnect: schermen niet opnieuw forceren
+  const gameScherm = document.getElementById('game-scherm');
+  const inPartij =
+    gameScherm && gameScherm.style.display !== 'none' && !!huidigeRoom;
+
+  if (!inPartij) {
+    document.getElementById('auth-scherm').style.display = 'none';
+    document.getElementById('lobby-scherm').style.display = 'block';
+  }
+
+  const naamEl = document.getElementById('speler-naam');
+  if (naamEl) naamEl.innerText = naam;
 
   wisMelding();
-
-  // Vraag actuele online-lijst + chatgeschiedenis op
   socket.emit('getOnline');
 });
 
@@ -511,7 +589,13 @@ socket.on('gameChatHistory', (berichten) => {
 // NIEUW POTJE
 function maakPotje() {
   if (!socket.connected) {
-    melding('Geen verbinding met de server.');
+    melding('Geen verbinding met de server. Even geduld…');
+    probeerOpnieuwInloggen();
+    return;
+  }
+  if (!mijnNaam && opgeslagenLogin) {
+    melding('Sessie herstellen…');
+    probeerOpnieuwInloggen();
     return;
   }
 
@@ -530,11 +614,17 @@ function maakPotje() {
 // MEESPELEN
 function doeMee(roomId) {
   if (!socket.connected) {
-    melding('Geen verbinding met de schaakserver.');
+    melding('Geen verbinding met de schaakserver. Even geduld…');
+    probeerOpnieuwInloggen();
     return;
   }
 
   if (!mijnNaam) {
+    if (opgeslagenLogin) {
+      melding('Sessie herstellen…');
+      probeerOpnieuwInloggen();
+      return;
+    }
     melding('Je bent niet ingelogd.');
     return;
   }
