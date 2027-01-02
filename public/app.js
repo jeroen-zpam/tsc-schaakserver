@@ -109,7 +109,6 @@ socket.on('loginSuccess', (naam) => {
 
   // Vraag actuele online-lijst + chatgeschiedenis op
   socket.emit('getOnline');
-  socket.emit('getChat');
 });
 
 // VERBINDING
@@ -385,17 +384,6 @@ socket.on('privateChat', (bericht) => {
 
 socket.on('privateChatError', (tekst) => {
   melding(tekst || 'Privébericht mislukt.');
-});
-
-socket.on('chatHistory', (berichten) => {
-  const box = document.getElementById('chat-berichten');
-  if (!box) return;
-
-  box.innerHTML = '';
-  for (const b of berichten) {
-    voegChatBerichtToe(b, false);
-  }
-  box.scrollTop = box.scrollHeight;
 });
 
 // Enter = versturen (script staat onderaan de pagina, DOM is al klaar)
