@@ -8,7 +8,13 @@ const { Server } = require('socket.io');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server);
+const io = new Server(server, {
+  // Engine.IO heartbeat: server stuurt ping, client antwoordt met pong
+  // Strakker dan default (25s) zodat proxies de verbinding open houden
+  pingInterval: 10000,  // elke 10s een ping
+  pingTimeout: 20000,   // 20s wachten op pong, daarna disconnect
+  connectTimeout: 20000
+});
 
 // CLUBREGISTRATIE
 const CLUB_REGISTRATIE_CODE = process.env.CLUB_REGISTRATIE_CODE;
