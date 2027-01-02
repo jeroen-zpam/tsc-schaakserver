@@ -289,6 +289,44 @@ io.on('connection', (socket) => {
     io.emit('lobbyChat', bericht);
   });
 
+  // Partij-chat: alleen naar de room (jij + tegenstander)
+  socket.on('gameChat', ({ roomId, tekst } = {}) => {
+    if (!socket.playerName || !roomId) return;
+
+    const g = games[roomId];
+    if (!g) return;
+    if (!zitInRoom(socket, roomId)) return;
+    if (!isSpelerVanPartij(socket, g)) return;
+
+    const schoon = String(tekst || '')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .trim()
+      .slice(0, 300);
+
+    if (!schoon) return;
+
+    const bericht = {
+      naam: socket.playerName,
+      tekst: schoon,
+      tijd: Date.now()
+    };
+
+    if (!Array.isArray(g.chat)) g.chat = [];
+    g.chat.push(bericht);
+    if (g.chat.length > 100) g.chat.shift();
+
+    io.to(roomId).emit('gameChat', bericht);
+  });
+
+  socket.on('getGameChat', (roomId) => {
+    if (!socket.playerName || !roomId) return;
+    const g = games[roomId];
+    if (!g || !zitInRoom(socket, roomId) || !isSpelerVanPartij(socket, g)) {
+      return;
+    }
+    socket.emit('gameChatHistory', g.chat || []);
+  });
+
   // 3. NIEUW POTJE AANMAKEN
   socket.on('createGame', ({ minutes, increment } = {}) => {
     if (!socket.playerName) {
@@ -353,7 +391,10 @@ io.on('connection', (socket) => {
       turn: 'w',
 
       started: false,
-      finished: false
+      finished: false,
+
+      // Privé-chat alleen voor deze partij
+      chat: []
     };
 
     socket.join(roomId);
