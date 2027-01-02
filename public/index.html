@@ -255,8 +255,9 @@
     }
     .knoppen-rij button { flex: 1 1 145px; }
 
-    /* Zettenlijst onder het bord */
-    .zetten-box {
+    /* Partij-chat (alleen tegenstander) + zettenlijst */
+    .zetten-box,
+    .partij-chat-box {
       max-width: 520px;
       margin: 14px auto 0;
       border: 1px solid var(--tsc-line);
@@ -264,7 +265,8 @@
       background: #fffefa;
       overflow: hidden;
     }
-    .zetten-box h4 {
+    .zetten-box h4,
+    .partij-chat-box h4 {
       margin: 0;
       padding: 10px 14px;
       font: 600 13px/1.3 Arial, sans-serif;
@@ -273,6 +275,33 @@
       border-bottom: 1px solid var(--tsc-line);
       letter-spacing: .04em;
       text-transform: uppercase;
+    }
+    #partij-chat-berichten {
+      height: 140px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      font-family: Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .partij-chat-invoer {
+      display: flex;
+      gap: 8px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--tsc-line);
+      background: #f7edd9;
+    }
+    .partij-chat-invoer input {
+      flex: 1;
+      margin: 0;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    .partij-chat-invoer button {
+      margin: 0;
+      flex-shrink: 0;
+      padding: 8px 14px;
+      font-size: 14px;
     }
     #zetten-lijst {
       max-height: 160px;
@@ -579,6 +608,18 @@
     <div class="klok-balk">
       <span id="naam-onder">Jij</span>
       <span id="klok-onder" class="tijd">--:--</span>
+    </div>
+
+    <div class="partij-chat-box">
+      <h4>Chat met tegenstander</h4>
+      <div id="partij-chat-berichten"></div>
+      <div class="partij-chat-invoer">
+        <input type="text" id="partij-chat-input"
+          placeholder="Bericht aan je tegenstander..."
+          maxlength="300"
+          autocomplete="off">
+        <button type="button" onclick="verstuurPartijChat()">Stuur</button>
+      </div>
     </div>
 
     <div class="zetten-box">
