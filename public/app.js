@@ -7,6 +7,7 @@ let game = new Chess();
 let huidigeRoom = null;
 let mijnKleur = 'white';
 let mijnNaam = '';
+let priveNaar = null; // naam van ontvanger voor privébericht
 let witSpeler = '';
 let zwartSpeler = '';
 
@@ -175,7 +176,23 @@ socket.on('onlineUpdate', (namen) => {
 
   if (namen.length === 0) {
     list.innerHTML = '<li>Nog niemand online</li>';
+    // Ontvanger is offline geworden
+    if (priveNaar) {
+      wisPriveOntvanger();
+    }
     return;
+  }
+
+  const onlineLower = new Set(
+    namen.map((n) => String(n).trim().toLowerCase())
+  );
+
+  // Als geselecteerde privé-ontvanger offline is: reset
+  if (
+    priveNaar &&
+    !onlineLower.has(String(priveNaar).trim().toLowerCase())
+  ) {
+    wisPriveOntvanger();
   }
 
   for (const naam of namen) {
@@ -183,15 +200,26 @@ socket.on('onlineUpdate', (namen) => {
     const isJij =
       String(naam).trim().toLowerCase() ===
       String(mijnNaam).trim().toLowerCase();
+    const isGeselecteerd =
+      priveNaar &&
+      String(naam).trim().toLowerCase() ===
+        String(priveNaar).trim().toLowerCase();
 
     if (isJij) {
       li.className = 'jij';
       li.innerHTML =
         '<span class="status-punt"></span>' +
-        naam + ' (jij)';
+        escapeHtml(naam) + ' (jij)';
     } else {
+      li.className = 'klikbaar' + (isGeselecteerd ? ' geselecteerd' : '');
+      li.title = 'Klik voor een privébericht';
       li.innerHTML =
-        '<span class="status-punt"></span>' + naam;
+        '<span class="status-punt"></span>' +
+        '<span class="online-naam">' + escapeHtml(naam) + '</span>' +
+        '<button type="button" class="pm-knop" title="Privébericht">✉</button>';
+      li.addEventListener('click', () => {
+        kiesPriveOntvanger(naam);
+      });
     }
 
     list.appendChild(li);
@@ -218,15 +246,34 @@ function voegChatBerichtToe(bericht, scroll = true) {
   const box = document.getElementById('chat-berichten');
   if (!box) return;
 
+  const isPrive = !!bericht.prive;
+  const van = bericht.van || bericht.naam;
+  const naar = bericht.naar || '';
+
   const isEigen =
-    String(bericht.naam).trim().toLowerCase() ===
+    String(van).trim().toLowerCase() ===
     String(mijnNaam).trim().toLowerCase();
 
   const p = document.createElement('p');
-  p.className = 'chat-regel' + (isEigen ? ' eigen' : '');
+  let classes = 'chat-regel';
+  if (isEigen) classes += ' eigen';
+  if (isPrive) classes += ' prive';
+  p.className = classes;
+
+  let label;
+  if (isPrive) {
+    if (isEigen) {
+      label = `Privé aan ${escapeHtml(naar)}:`;
+    } else {
+      label = `Privé van ${escapeHtml(van)}:`;
+    }
+  } else {
+    label = `${escapeHtml(van)}:`;
+  }
+
   p.innerHTML =
     `<span class="chat-tijd">${formatChatTijd(bericht.tijd)}</span>` +
-    `<span class="chat-naam">${escapeHtml(bericht.naam)}:</span> ` +
+    `<span class="chat-naam">${label}</span> ` +
     escapeHtml(bericht.tekst);
 
   box.appendChild(p);
@@ -248,13 +295,96 @@ function verstuurChat() {
     return;
   }
 
-  socket.emit('lobbyChat', tekst);
+  if (priveNaar) {
+    socket.emit('privateChat', { naar: priveNaar, tekst });
+  } else {
+    socket.emit('lobbyChat', tekst);
+  }
+
   input.value = '';
   input.focus();
 }
 
+function kiesPriveOntvanger(naam) {
+  if (!naam) return;
+  if (
+    String(naam).trim().toLowerCase() ===
+    String(mijnNaam).trim().toLowerCase()
+  ) {
+    return;
+  }
+
+  // Toggle: opnieuw klikken op dezelfde naam = terug naar lobby-chat
+  if (
+    priveNaar &&
+    String(priveNaar).trim().toLowerCase() ===
+      String(naam).trim().toLowerCase()
+  ) {
+    wisPriveOntvanger();
+    return;
+  }
+
+  priveNaar = naam;
+  updatePriveUi();
+
+  const input = document.getElementById('chat-input');
+  if (input) input.focus();
+}
+
+function wisPriveOntvanger() {
+  priveNaar = null;
+  updatePriveUi();
+}
+
+function updatePriveUi() {
+  const banner = document.getElementById('prive-banner');
+  const input = document.getElementById('chat-input');
+  const list = document.getElementById('online-list');
+
+  if (banner) {
+    if (priveNaar) {
+      banner.style.display = 'flex';
+      banner.innerHTML =
+        '<span>Privébericht aan <strong>' +
+        escapeHtml(priveNaar) +
+        '</strong></span>' +
+        '<button type="button" class="link-knop" onclick="wisPriveOntvanger()">Annuleren</button>';
+    } else {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+    }
+  }
+
+  if (input) {
+    input.placeholder = priveNaar
+      ? 'Privébericht aan ' + priveNaar + '...'
+      : 'Bericht aan de lobby...';
+  }
+
+  // Highlight in online-lijst
+  if (list) {
+    for (const li of list.querySelectorAll('li.klikbaar')) {
+      const naamEl = li.querySelector('.online-naam');
+      const n = naamEl ? naamEl.textContent : '';
+      const match =
+        priveNaar &&
+        String(n).trim().toLowerCase() ===
+          String(priveNaar).trim().toLowerCase();
+      li.classList.toggle('geselecteerd', !!match);
+    }
+  }
+}
+
 socket.on('lobbyChat', (bericht) => {
   voegChatBerichtToe(bericht, true);
+});
+
+socket.on('privateChat', (bericht) => {
+  voegChatBerichtToe(bericht, true);
+});
+
+socket.on('privateChatError', (tekst) => {
+  melding(tekst || 'Privébericht mislukt.');
 });
 
 socket.on('chatHistory', (berichten) => {
