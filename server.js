@@ -171,6 +171,12 @@ setInterval(() => {
 // SOCKET.IO
 io.on('connection', (socket) => {
 
+  // Keep-alive van de client (houdt verbinding actief achter proxies)
+  socket.on('keepAlive', () => {
+    socket.lastKeepAlive = Date.now();
+  });
+
+
   // 1. REGISTREREN
   socket.on('register', async ({ naam, wachtwoord, clubcode } = {}) => {
     const schoneNaam = (naam || '').trim();
