@@ -705,8 +705,14 @@ socket.on('startGame', (info) => {
   witSpeler = info.wit;
   zwartSpeler = info.zwart;
 
-  // Kleur pas nu bekend (vooral voor de host die het bord opende)
-  if (
+  if (info.roomId) {
+    huidigeRoom = info.roomId;
+  }
+
+  // Kleur: bij voorkeur expliciet van de server
+  if (info.yourColor === 'white' || info.yourColor === 'black') {
+    mijnKleur = info.yourColor;
+  } else if (
     String(mijnNaam).trim().toLowerCase() ===
     String(info.wit).trim().toLowerCase()
   ) {
@@ -719,6 +725,7 @@ socket.on('startGame', (info) => {
   }
 
   partijGestart = true;
+  spelAfgelopen = false;
 
   document.getElementById('status-tekst').innerText =
     `Partij bezig (${info.tempoLabel}) — jij speelt ${
@@ -729,11 +736,22 @@ socket.on('startGame', (info) => {
   document.getElementById('naam-boven').innerText =
     mijnKleur === 'white' ? info.zwart : info.wit;
 
-  document.getElementById('knop-remise').disabled = false;
-  document.getElementById('knop-opgeven').disabled = false;
+  const knopRemise = document.getElementById('knop-remise');
+  const knopOpgeven = document.getElementById('knop-opgeven');
+  const knopLobby = document.getElementById('knop-lobby');
+  if (knopRemise) {
+    knopRemise.disabled = false;
+    knopRemise.innerText = 'Remise aanbieden';
+  }
+  if (knopOpgeven) knopOpgeven.disabled = false;
+  if (knopLobby) knopLobby.disabled = true;
 
-  // Tijdens de actieve partij is teruggaan geblokkeerd.
-  document.getElementById('knop-lobby').disabled = true;
+  // Klok direct zetten (niet wachten op eerste tick)
+  if (typeof info.whiteTime === 'number' && typeof info.blackTime === 'number') {
+    updateKlokWeergave(info.whiteTime, info.blackTime, !!info.hasClock);
+  } else if (info.hasClock === false) {
+    updateKlokWeergave(0, 0, false);
+  }
 
   // Bord draaien naar de toegewezen kleur
   if (board) {
