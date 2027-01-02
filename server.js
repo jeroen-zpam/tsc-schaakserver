@@ -38,16 +38,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // ACTIEVE PARTIJEN
 let games = {};
 
-// LOBBY-CHAT (laatste berichten in geheugen)
-const CHAT_MAX = 80;
-const chatGeschiedenis = [];
-
-function pushChatBericht(bericht) {
-  chatGeschiedenis.push(bericht);
-  if (chatGeschiedenis.length > CHAT_MAX) {
-    chatGeschiedenis.shift();
-  }
-}
+// Lobby-chat: geen geschiedenis — alleen live berichten
 
 // ONLINE SPELERS — altijd afgeleid van actieve sockets met playerName
 function getOnlineLijst() {
@@ -278,12 +269,6 @@ io.on('connection', (socket) => {
     socket.emit('onlineUpdate', getOnlineLijst());
   });
 
-  // Lobby-chat geschiedenis op verzoek
-  socket.on('getChat', () => {
-    if (!socket.playerName) return;
-    socket.emit('chatHistory', chatGeschiedenis);
-  });
-
   // Lobby-chat bericht
   socket.on('lobbyChat', (tekst) => {
     if (!socket.playerName) return;
@@ -301,7 +286,6 @@ io.on('connection', (socket) => {
       tijd: Date.now()
     };
 
-    pushChatBericht(bericht);
     io.emit('lobbyChat', bericht);
   });
 
