@@ -645,7 +645,8 @@ socket.on('createGameError', (msg) => {
 // PARTIJ OPENEN
 socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
   huidigeRoom = roomId;
-  mijnKleur = color;
+  // Kleur kan null zijn zolang de host op een tegenstander wacht
+  mijnKleur = color || 'white';
 
   spelAfgelopen = false;
   partijGestart = !!gameInfo.started;
@@ -664,15 +665,19 @@ socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
 
   document.getElementById('naam-onder').innerText = mijnNaam;
 
-  document.getElementById('naam-boven').innerText =
-    mijnKleur === 'white'
-      ? (gameInfo.zwart || 'Tegenstander')
-      : (gameInfo.wit || 'Tegenstander');
+  if (color) {
+    document.getElementById('naam-boven').innerText =
+      mijnKleur === 'white'
+        ? (gameInfo.zwart || 'Tegenstander')
+        : (gameInfo.wit || 'Tegenstander');
+  } else {
+    document.getElementById('naam-boven').innerText = 'Tegenstander';
+  }
 
   document.getElementById('status-tekst').innerText =
     partijGestart
       ? 'Partij bezig'
-      : 'Wachten op tegenstander...';
+      : 'Wachten op tegenstander (kleur volgt bij start)...';
 
   document.getElementById('einde-melding').style.display = 'none';
   document.getElementById('remise-melding').style.display = 'none';
@@ -700,11 +705,27 @@ socket.on('startGame', (info) => {
   witSpeler = info.wit;
   zwartSpeler = info.zwart;
 
+  // Kleur pas nu bekend (vooral voor de host die het bord opende)
+  if (
+    String(mijnNaam).trim().toLowerCase() ===
+    String(info.wit).trim().toLowerCase()
+  ) {
+    mijnKleur = 'white';
+  } else if (
+    String(mijnNaam).trim().toLowerCase() ===
+    String(info.zwart).trim().toLowerCase()
+  ) {
+    mijnKleur = 'black';
+  }
+
   partijGestart = true;
 
   document.getElementById('status-tekst').innerText =
-    `Partij bezig (${info.tempoLabel})`;
+    `Partij bezig (${info.tempoLabel}) — jij speelt ${
+      mijnKleur === 'white' ? 'wit' : 'zwart'
+    }`;
 
+  document.getElementById('naam-onder').innerText = mijnNaam;
   document.getElementById('naam-boven').innerText =
     mijnKleur === 'white' ? info.zwart : info.wit;
 
@@ -713,6 +734,14 @@ socket.on('startGame', (info) => {
 
   // Tijdens de actieve partij is teruggaan geblokkeerd.
   document.getElementById('knop-lobby').disabled = true;
+
+  // Bord draaien naar de toegewezen kleur
+  if (board) {
+    board.orientation(mijnKleur);
+    board.position(game.fen(), false);
+  } else {
+    startBord();
+  }
 });
 
 // KLOK
