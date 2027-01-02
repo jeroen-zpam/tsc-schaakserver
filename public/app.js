@@ -271,14 +271,88 @@ socket.on('chatHistory', (berichten) => {
 // Enter = versturen (script staat onderaan de pagina, DOM is al klaar)
 (function koppelChatInput() {
   const input = document.getElementById('chat-input');
-  if (!input) return;
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      verstuurChat();
-    }
-  });
+  if (input) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verstuurChat();
+      }
+    });
+  }
+
+  const partijInput = document.getElementById('partij-chat-input');
+  if (partijInput) {
+    partijInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verstuurPartijChat();
+      }
+    });
+  }
 })();
+
+// ===== PARTIJ-CHAT (alleen tegenstander) =====
+function wisPartijChat() {
+  const box = document.getElementById('partij-chat-berichten');
+  if (box) box.innerHTML = '';
+}
+
+function voegPartijChatToe(bericht, scroll = true) {
+  const box = document.getElementById('partij-chat-berichten');
+  if (!box) return;
+
+  const isEigen =
+    String(bericht.naam).trim().toLowerCase() ===
+    String(mijnNaam).trim().toLowerCase();
+
+  const p = document.createElement('p');
+  p.className = 'chat-regel' + (isEigen ? ' eigen' : '');
+  p.innerHTML =
+    `<span class="chat-tijd">${formatChatTijd(bericht.tijd)}</span>` +
+    `<span class="chat-naam">${escapeHtml(bericht.naam)}:</span> ` +
+    escapeHtml(bericht.tekst);
+
+  box.appendChild(p);
+
+  if (scroll) {
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function verstuurPartijChat() {
+  const input = document.getElementById('partij-chat-input');
+  if (!input) return;
+
+  const tekst = input.value.trim();
+  if (!tekst) return;
+
+  if (!socket.connected || !mijnNaam || !huidigeRoom) {
+    return;
+  }
+
+  socket.emit('gameChat', {
+    roomId: huidigeRoom,
+    tekst
+  });
+
+  input.value = '';
+  input.focus();
+}
+
+socket.on('gameChat', (bericht) => {
+  voegPartijChatToe(bericht, true);
+});
+
+socket.on('gameChatHistory', (berichten) => {
+  const box = document.getElementById('partij-chat-berichten');
+  if (!box) return;
+
+  box.innerHTML = '';
+  for (const b of berichten) {
+    voegPartijChatToe(b, false);
+  }
+  box.scrollTop = box.scrollHeight;
+});
 
 // NIEUW POTJE
 function maakPotje() {
@@ -373,6 +447,8 @@ socket.on('gameJoined', ({ roomId, color, gameInfo }) => {
 
   startBord();
   updateZettenlijst();
+  wisPartijChat();
+  socket.emit('getGameChat', roomId);
 });
 
 // PARTIJ START
@@ -916,6 +992,7 @@ socket.on('returnedToLobby', () => {
   document.getElementById('remise-melding').style.display = 'none';
 
   updateZettenlijst();
+  wisPartijChat();
 
   document.getElementById('knop-lobby').disabled = true;
   document.getElementById('knop-remise').disabled = true;
