@@ -511,22 +511,24 @@ socket.on('joinGame', (roomId) => {
   // Nu pas: willekeurig wit/zwart verdelen
   const hostIsWhite = Math.random() < 0.5;
 
+  // Host-sockets opnieuw in de room (na reconnect kan hostSocket verouderd zijn)
+  const hostSocks = findSocketsByName(hostNaam);
+  for (const s of hostSocks) {
+    s.join(roomId);
+  }
+  const hostSocketId = hostSocks[0] ? hostSocks[0].id : (g.hostSocket || null);
+  g.hostSocket = hostSocketId;
+
   if (hostIsWhite) {
     g.wit = hostNaam;
     g.zwart = socket.playerName;
-    g.witSocket = g.hostSocket || null;
+    g.witSocket = hostSocketId;
     g.zwartSocket = socket.id;
   } else {
     g.zwart = hostNaam;
     g.wit = socket.playerName;
-    g.zwartSocket = g.hostSocket || null;
+    g.zwartSocket = hostSocketId;
     g.witSocket = socket.id;
-  }
-
-  // Host-socket bijwerken als die nog klopt
-  if (g.hostSocket) {
-    if (hostIsWhite) g.witSocket = g.hostSocket;
-    else g.zwartSocket = g.hostSocket;
   }
 
   g.started = true;
@@ -534,24 +536,55 @@ socket.on('joinGame', (roomId) => {
   socket.join(roomId);
 
   const joinerColor = hostIsWhite ? 'black' : 'white';
+  const hostColor = hostIsWhite ? 'white' : 'black';
 
+  // Joiner: volledig scherm
   socket.emit('gameJoined', {
     roomId,
     color: joinerColor,
     gameInfo: g
   });
 
-  // Host krijgt via startGame te weten welke kleur hij heeft
-  io.to(roomId).emit('startGame', {
+  // Host: kleur + start (expliciet naar host-sockets)
+  for (const s of hostSocks) {
+    s.emit('startGame', {
+      wit: g.wit,
+      zwart: g.zwart,
+      tempoLabel: g.tempoLabel,
+      hasClock: g.hasClock,
+      whiteTime: g.whiteTime,
+      blackTime: g.blackTime,
+      yourColor: hostColor,
+      roomId
+    });
+  }
+
+  // Joiner + eventuele toeschouwers in de room
+  socket.emit('startGame', {
     wit: g.wit,
     zwart: g.zwart,
     tempoLabel: g.tempoLabel,
-    hasClock: g.hasClock
+    hasClock: g.hasClock,
+    whiteTime: g.whiteTime,
+    blackTime: g.blackTime,
+    yourColor: joinerColor,
+    roomId
   });
+
+  // Klok meteen een tick-update sturen zodat clients synchroon starten
+  if (g.hasClock) {
+    io.to(roomId).emit('clockUpdate', {
+      whiteTime: g.whiteTime,
+      blackTime: g.blackTime
+    });
+  }
 
   updateLobby();
 
-  console.log('Partij gestart:', roomId, '— joiner speelt', color);
+  console.log(
+    'Partij gestart:', roomId,
+    '— host', hostColor, ', joiner', joinerColor
+  );
 });
 
   // 5. ZETTEN
